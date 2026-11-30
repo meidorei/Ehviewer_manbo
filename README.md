@@ -27,15 +27,19 @@
 
 ## 当前版本
 
-以下为 2026-11-10 核对的本机源码配置。
+以下为 2026-11-30 核对的本机源码配置。
 
 | 项目 | 当前值 |
 | --- | --- |
 | Android 最低版本 | Android 6.0（API 23） |
 | 本机维护变体 | `appReleaseDebug` |
 | Debug applicationId | `com.ehviewer.manbo.debug` |
-| versionName / Debug versionCode | `170 / 170` |
+| versionName / Debug versionCode | `172 / 172` |
 | 数据库 schema | `15` |
+
+Debug v172 包含追更汇总补存旧未读和作者追更分割线修复。APK 固定输出为 `app/build/outputs/apk/appRelease/debug/app-appRelease-debug.apk`。[当次变更记录](说明.md#2026-11-30-构建-debug-v172)
+
+2026-11-18 已构建并核验 Debug v171。APK 输出为 `app/build/outputs/apk/appRelease/debug/app-appRelease-debug.apk`，沿用固定 Debug 签名。版本、四种 ABI 和签名均核验通过。未运行单元测试或安装到手机。[当次变更记录](说明.md#2026-11-18-在新环境构建-debug-v171)
 
 2026-11-10 源码新增追更更新页，数据库增量升级至 schema 15。此轮不产出 APK，应用版本仍为 170；下述 2026-11-09 APK 不包含此功能。[功能说明](docs/usage.md#追更更新漫画页)
 

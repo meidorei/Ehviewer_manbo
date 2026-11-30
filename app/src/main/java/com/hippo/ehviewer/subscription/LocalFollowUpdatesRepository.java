@@ -39,6 +39,8 @@ public final class LocalFollowUpdatesRepository {
                     "ORDER BY FIRST_SEEN_AT DESC,GID DESC LIMIT ? OFFSET ?";
     static final String COUNT_SQL =
             "SELECT COUNT(*) FROM LOCAL_FOLLOW_UPDATES WHERE (?='0' OR READ_AT=0)";
+    static final String LEGACY_UNREAD_SQL =
+            "SELECT GID,DETECTED_AT FROM LOCAL_UNREAD_GALLERY WHERE SOURCE_TYPE=? AND SOURCE_KEY=?";
 
     private LocalFollowUpdatesRepository() {}
 
@@ -88,9 +90,17 @@ public final class LocalFollowUpdatesRepository {
     }
 
     /** The caller owns the same transaction that commits the scan's checkpoint and counters. */
-    void recordNew(Database db, String tag, List<GalleryInfo> galleries, long detectedAt) {
+    void recordNew(Database db, String tag, Collection<Long> newGids,
+                   List<GalleryInfo> galleries, long detectedAt) {
         if (galleries.isEmpty()) return;
-        for (GalleryInfo gallery : galleries) {
+        Map<Long, Long> unreadDetectedAt = new LinkedHashMap<>();
+        try (Cursor cursor = db.rawQuery(LEGACY_UNREAD_SQL,
+                new String[]{LocalFollowRepository.SOURCE_FOLLOW, tag})) {
+            while (cursor.moveToNext()) unreadDetectedAt.put(cursor.getLong(0), cursor.getLong(1));
+        }
+        List<GalleryInfo> discovered = selectDiscoveredGalleries(
+                newGids, unreadDetectedAt.keySet(), galleries);
+        for (GalleryInfo gallery : discovered) {
             String tags = "[]";
             try (Cursor cursor = db.rawQuery(
                     "SELECT MATCHED_TAGS_JSON FROM LOCAL_FOLLOW_UPDATES WHERE GID=?",
@@ -99,26 +109,28 @@ public final class LocalFollowUpdatesRepository {
             }
             String mergedTags = LocalFollowUpdateCodec.mergeTag(tags, tag);
             String snapshot = LocalFollowUpdateCodec.encodeGallery(gallery);
-            db.execSQL(INSERT_SQL, new Object[]{gallery.gid, detectedAt, snapshot, mergedTags});
+            Long previousDetection = unreadDetectedAt.get(gallery.gid);
+            long firstSeenAt = previousDetection != null ? previousDetection : detectedAt;
+            db.execSQL(INSERT_SQL, new Object[]{gallery.gid, firstSeenAt, snapshot, mergedTags});
             // Never replace: a duplicate must preserve its first discovery and read state.
             db.execSQL(UPDATE_SQL, new Object[]{snapshot, mergedTags, gallery.gid});
         }
-        db.execSQL(PRUNE_SQL, new Object[]{CAPACITY});
+        if (!discovered.isEmpty()) db.execSQL(PRUNE_SQL, new Object[]{CAPACITY});
     }
 
-    /** Uses the scan's existing delta, so baseline and same-second boundary rules stay identical. */
-    static List<GalleryInfo> selectNewGalleries(Collection<Long> newGids,
-                                               List<GalleryInfo> galleries) {
-        if (newGids == null || newGids.isEmpty() || galleries == null || galleries.isEmpty()) {
-            return Collections.emptyList();
-        }
-        Set<Long> wanted = new LinkedHashSet<>(newGids);
-        Map<Long, GalleryInfo> selected = new LinkedHashMap<>();
+    /** Adds metadata for still-unread GIDs rediscovered beyond the scan's new delta. */
+    static List<GalleryInfo> selectDiscoveredGalleries(Collection<Long> newGids,
+                                                       Set<Long> unreadGids,
+                                                       List<GalleryInfo> galleries) {
+        Set<Long> wanted = new LinkedHashSet<>(unreadGids);
+        if (newGids != null) wanted.addAll(newGids);
+        if (wanted.isEmpty()) return Collections.emptyList();
+        List<GalleryInfo> selected = new ArrayList<>();
         for (GalleryInfo gallery : galleries) {
-            if (gallery != null && wanted.contains(gallery.gid)) {
-                selected.putIfAbsent(gallery.gid, gallery);
+            if (gallery != null && wanted.remove(gallery.gid)) {
+                selected.add(gallery);
             }
         }
-        return Collections.unmodifiableList(new ArrayList<>(selected.values()));
+        return Collections.unmodifiableList(selected);
     }
 }
