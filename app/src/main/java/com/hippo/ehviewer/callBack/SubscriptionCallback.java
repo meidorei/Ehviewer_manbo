@@ -3,7 +3,7 @@ package com.hippo.ehviewer.callBack;
 import com.hippo.ehviewer.client.data.userTag.UserTagList;
 
 public interface SubscriptionCallback {
-    void onSubscriptionItemClick(String name);
+    void onSubscriptionItemClick(String name, boolean hadUpdateBadge);
 
     void onSubscriptionRefresh();
 

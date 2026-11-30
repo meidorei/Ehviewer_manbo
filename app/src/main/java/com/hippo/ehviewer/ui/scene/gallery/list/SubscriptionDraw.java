@@ -38,6 +38,7 @@ import com.hippo.ehviewer.subscription.SubscriptionRefreshStatus;
 import com.hippo.ehviewer.subscription.SubscriptionScanProgress;
 import com.hippo.ehviewer.subscription.SubscriptionSnapshot;
 import com.hippo.ehviewer.subscription.TagUpdateState;
+import com.hippo.ehviewer.subscription.UpdateBadgeFormatter;
 import com.hippo.ehviewer.subscription.LocalFollowRepository;
 import com.hippo.ehviewer.subscription.LocalRefreshJobStore;
 import com.hippo.ehviewer.subscription.LocalUpdateService;
@@ -212,8 +213,11 @@ public class SubscriptionDraw implements LocalUpdateService.Listener {
 
         listView.setAdapter(adapter);
         listView.setOnItemClickListener((parent, view1, position, id) -> {
-            UserTag tag = userTagList.userTags.get(position);
-            callback.onSubscriptionItemClick(tag.tagName);
+            // Counts can change before the adapter rebinds. Read the tag and badge on the tapped row.
+            UserTag tag = (UserTag) view1.getTag();
+            TextView count = view1.findViewById(R.id.update_badge_count);
+            callback.onSubscriptionItemClick(tag.tagName,
+                    UpdateBadgeFormatter.hasNewContent(count.getText().toString()));
         });
         listView.setOnScrollListener(new ScrollListener());
         if (userTagList.size()>0){

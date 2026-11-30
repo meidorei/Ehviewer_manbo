@@ -202,6 +202,7 @@ public final class GalleryListScene extends BaseScene
             new FeedNavigationPolicy.OpenCompletion();
     private long mUnreadSnapshotAt;
     private ArtistUnreadSnapshot mArtistUnread;
+    private boolean mArtistFirstPageChecked;
     private BookmarkTagMarkerPolicy mBookmarkTagMarkers = BookmarkTagMarkerPolicy.EMPTY;
 
     public final static int REQUEST_CODE_SELECT_IMAGE = 0;
@@ -225,6 +226,10 @@ public final class GalleryListScene extends BaseScene
     private static final String KEY_UNREAD_CLEARED = "unread_cleared";
     private static final String KEY_UNREAD_SNAPSHOT_AT = "unread_snapshot_at";
     private static final String KEY_ARTIST_UNREAD_GIDS = "artist_unread_gids";
+    private static final String KEY_ARTIST_UNREAD_COUNT = "artist_unread_count";
+    private static final String KEY_ARTIST_UNREAD_LOWER_BOUND = "artist_unread_lower_bound";
+    private static final String KEY_ARTIST_HAD_UPDATE_BADGE = "artist_had_update_badge";
+    private static final String KEY_ARTIST_FIRST_PAGE_CHECKED = "artist_first_page_checked";
 
     final static int STATE_NORMAL = 0;
     final static int STATE_SIMPLE_SEARCH = 1;
@@ -396,6 +401,11 @@ public final class GalleryListScene extends BaseScene
     }
 
     private void setFeedSource(FeedSourceContext.Type type, String sourceKey, String originalQuery) {
+        setFeedSource(type, sourceKey, originalQuery, false);
+    }
+
+    private void setFeedSource(FeedSourceContext.Type type, String sourceKey, String originalQuery,
+                               boolean hadUpdateBadge) {
         int mode = type == FeedSourceContext.Type.SUBSCRIPTION_AGGREGATE
                 ? ListUrlBuilder.MODE_SUBSCRIPTION
                 : type == FeedSourceContext.Type.SUBSCRIPTION_TAG
@@ -412,8 +422,9 @@ public final class GalleryListScene extends BaseScene
         mPendingFeedRequest = null;
         LocalFollowRepository local = LocalFollowRepository.getInstance();
         mArtistUnread = null;
+        mArtistFirstPageChecked = false;
         if (mFeedSourceContext.isFollowedArtist()) {
-            mArtistUnread = local.captureArtistUnread(sourceKey);
+            mArtistUnread = local.captureArtistUnread(sourceKey, hadUpdateBadge);
             mUnreadSnapshotAt = mArtistUnread.lastRowId();
         } else {
             mUnreadSnapshotAt = localFollow
@@ -716,8 +727,13 @@ public final class GalleryListScene extends BaseScene
             mUnreadSnapshotAt = savedInstanceState.getLong(
                     KEY_UNREAD_SNAPSHOT_AT, 0);
             if (mFeedSourceContext.isFollowedArtist()) {
-                mArtistUnread = new ArtistUnreadSnapshot(mUnreadSnapshotAt, SubscriptionRepository
-                        .parseGids(savedInstanceState.getString(KEY_ARTIST_UNREAD_GIDS)));
+                mArtistUnread = new ArtistUnreadSnapshot(mUnreadSnapshotAt,
+                        SubscriptionRepository.parseGids(
+                                savedInstanceState.getString(KEY_ARTIST_UNREAD_GIDS)),
+                        savedInstanceState.getInt(KEY_ARTIST_UNREAD_COUNT),
+                        savedInstanceState.getBoolean(KEY_ARTIST_UNREAD_LOWER_BOUND),
+                        savedInstanceState.getBoolean(KEY_ARTIST_HAD_UPDATE_BADGE));
+                mArtistFirstPageChecked = savedInstanceState.getBoolean(KEY_ARTIST_FIRST_PAGE_CHECKED);
                 // Preserve this entry's boundary, even if it was empty before a successful open.
                 mVisibleFeedBoundary = mArtistUnread.displayBoundary(mVisibleFeedBoundary);
             }
@@ -751,6 +767,10 @@ public final class GalleryListScene extends BaseScene
             if (mArtistUnread != null) {
                 outState.putString(KEY_ARTIST_UNREAD_GIDS,
                         SubscriptionRepository.serializeGids(mArtistUnread.gids()));
+                outState.putInt(KEY_ARTIST_UNREAD_COUNT, mArtistUnread.count());
+                outState.putBoolean(KEY_ARTIST_UNREAD_LOWER_BOUND, mArtistUnread.lowerBound());
+                outState.putBoolean(KEY_ARTIST_HAD_UPDATE_BADGE, mArtistUnread.hadUpdateBadge());
+                outState.putBoolean(KEY_ARTIST_FIRST_PAGE_CHECKED, mArtistFirstPageChecked);
             }
         }
     }
@@ -1178,7 +1198,7 @@ public final class GalleryListScene extends BaseScene
 
 
     private void onTagClick(String tagName) {
-        openTag(tagName, false);
+        openTag(tagName, false, false);
     }
 
     private void endCombinedSearch() {
@@ -1187,7 +1207,7 @@ public final class GalleryListScene extends BaseScene
         onFilter(false, 0);
     }
 
-    private void openTag(String tagName, boolean followed) {
+    private void openTag(String tagName, boolean followed, boolean hadUpdateBadge) {
         if (isDrawersVisible()) {
             closeDrawer(Gravity.RIGHT);
         }
@@ -1210,7 +1230,7 @@ public final class GalleryListScene extends BaseScene
         filterTagList.addAll(entry.filters);
         onFilter(filterOpen, filterTagList.size());
         mUrlBuilder.set(entry.keyword, entry.mode);
-        setFeedSource(entry.type, entry.sourceKey, entry.keyword);
+        setFeedSource(entry.type, entry.sourceKey, entry.keyword, hadUpdateBadge);
 
         mUrlBuilder.setPageIndex(0);
         onUpdateUrlBuilder();
@@ -1485,8 +1505,8 @@ public final class GalleryListScene extends BaseScene
     }
 
     @Override
-    public void onSubscriptionItemClick(String name) {
-        openTag(name, true);
+    public void onSubscriptionItemClick(String name, boolean hadUpdateBadge) {
+        openTag(name, true, hadUpdateBadge);
     }
 
     @Override
@@ -2473,6 +2493,13 @@ public final class GalleryListScene extends BaseScene
             handleSuccessfulFeed(result, feedRequest);
 //            mHelper.onGetPageData(taskId, result.pages, result.nextPage, result.galleryInfoList);
             mHelper.onGetPageData(taskId, result, result.galleryInfoList);
+            if (feedRequest.firstPage && result.customErrorString == null
+                    && mArtistUnread != null && !mArtistFirstPageChecked) {
+                mArtistFirstPageChecked = true;
+                if (mArtistUnread.hasUnmatchedUpdates(mHelper.getData())) {
+                    showTip(R.string.artist_follow_updates_incomplete, LENGTH_LONG);
+                }
+            }
             // Prepending changes the neighbour of existing items, including marker spacing.
             if (mRecyclerView != null) mRecyclerView.invalidateItemDecorations();
         }

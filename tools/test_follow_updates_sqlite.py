@@ -1,4 +1,4 @@
-"""Run production follow-history SQL against SQLite using only Python's standard library.
+"""Run production follow-history and unread snapshot SQL against host SQLite.
 
 This validates SQL and upgrade wiring, not Android SQLiteDatabase execution.
 """
@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 JAVA = ROOT / 'app/src/main/java/com/hippo/ehviewer'
 SCHEMA = (JAVA / 'subscription/SubscriptionSchema.java').read_text(encoding='utf-8')
 REPOSITORY = (JAVA / 'subscription/LocalFollowUpdatesRepository.java').read_text(encoding='utf-8')
+LOCAL_FOLLOW = (JAVA / 'subscription/LocalFollowRepository.java').read_text(encoding='utf-8')
 
 
 def constant(source, name):
@@ -29,6 +30,8 @@ READ = constant(REPOSITORY, 'MARK_READ_SQL')
 PRUNE = constant(REPOSITORY, 'PRUNE_SQL')
 LIST = constant(REPOSITORY, 'LIST_SQL')
 COUNT = constant(REPOSITORY, 'COUNT_SQL')
+LEGACY_UNREAD = constant(REPOSITORY, 'LEGACY_UNREAD_SQL')
+ARTIST_SNAPSHOT = constant(LOCAL_FOLLOW, 'ARTIST_UNREAD_SNAPSHOT_SQL')
 CAPACITY = int(re.search(r'CAPACITY\s*=\s*(\d+)', REPOSITORY)[1])
 
 
@@ -103,6 +106,36 @@ class FollowUpdatesSqliteTest(unittest.TestCase):
         self.assertEqual([42], self.list_gids())
         self.assertEqual([(42,)], self.db.execute('SELECT * FROM LOCAL_UNREAD_GALLERY').fetchall())
 
+    def test_legacy_unread_restores_only_matching_follow_galleries(self):
+        self.db.execute('CREATE TABLE LOCAL_UNREAD_GALLERY('
+                        'SOURCE_TYPE TEXT, SOURCE_KEY TEXT, GID INTEGER, DETECTED_AT INTEGER)')
+        unread = [('LOCAL_FOLLOW', 'artist:a', 43, 140), ('LOCAL_FOLLOW', 'artist:a', 44, 120),
+                  ('LOCAL_FOLLOW', 'artist:a', 45, 130), ('LOCAL_FOLLOW', 'artist:a', 42, 150),
+                  ('QUICK_SEARCH', 'artist:a', 46, 170), ('LOCAL_FOLLOW', 'artist:b', 47, 180)]
+        self.db.executemany('INSERT INTO LOCAL_UNREAD_GALLERY VALUES(?,?,?,?)', unread)
+        self.put(42, 100, ['group:b'])
+        self.db.execute(READ, (110, 42))
+
+        # Replay recovery from a scan that returned metadata but found no new GIDs.
+        scan = {42: 'updated', 43: 'recent', 44: 'older', 46: 'bookmarked',
+                47: 'other follow', 48: 'never detected'}
+        candidates = dict(self.db.execute(LEGACY_UNREAD, ('LOCAL_FOLLOW', 'artist:a')))
+        self.assertEqual({42: 150, 43: 140, 44: 120, 45: 130}, candidates)
+        for _ in range(2):
+            for gid, detected_at in candidates.items():
+                if gid in scan:
+                    self.put(gid, detected_at, ['artist:a'], scan[gid])
+
+        history = self.db.execute('SELECT GID,FIRST_SEEN_AT,READ_AT FROM LOCAL_FOLLOW_UPDATES '
+                                  'ORDER BY FIRST_SEEN_AT DESC').fetchall()
+        self.assertEqual([(43, 140, 0), (44, 120, 0), (42, 100, 110)], history)
+        (tags,) = self.db.execute('SELECT MATCHED_TAGS_JSON FROM LOCAL_FOLLOW_UPDATES '
+                                  'WHERE GID=42').fetchone()
+        self.assertEqual(['artist:a', 'group:b'], json.loads(tags))
+        self.assertEqual([43, 44], self.list_gids(unread=True))
+        self.assertEqual(unread, self.db.execute(
+            'SELECT * FROM LOCAL_UNREAD_GALLERY ORDER BY rowid').fetchall())
+
     def test_capacity_and_pages_share_stable_discovery_order(self):
         for gid in range(1, CAPACITY + 26):
             self.put(gid, 100 + gid // 100, ['artist:a'])
@@ -152,12 +185,71 @@ class FollowUpdatesSqliteTest(unittest.TestCase):
         self.assertIn('DROP TABLE IF EXISTS LOCAL_FOLLOW_UPDATES', SCHEMA)
         # Export/import selectively copy DAO content and existing local tag/queue data.
         self.assertNotIn('LOCAL_FOLLOW_UPDATES', source)
-        local = (JAVA / 'subscription/LocalFollowRepository.java').read_text(encoding='utf-8')
-        self.assertIn('SOURCE_FOLLOW.equals(sourceType) && !baseline', local)
-        commit = local[local.index('private TagUpdateState commitDelta('):]
+        self.assertIn('SOURCE_FOLLOW.equals(sourceType) && !baseline', LOCAL_FOLLOW)
+        commit = LOCAL_FOLLOW[LOCAL_FOLLOW.index('private TagUpdateState commitDelta('):]
         self.assertLess(commit.index('.recordNew('), commit.index('LIMIT 21'))
         self.assertLess(commit.index('db.beginTransaction()'), commit.index('.recordNew('))
         self.assertLess(commit.index('.recordNew('), commit.index('db.setTransactionSuccessful()'))
+
+
+class ArtistUnreadSnapshotSqliteTest(unittest.TestCase):
+    ARTIST = ('LOCAL_FOLLOW', 'artist:a', 'fixed-chinese')
+
+    def setUp(self):
+        self.db = sqlite3.connect(':memory:')
+        self.db.executescript('''
+            CREATE TABLE LOCAL_UPDATE_STATE (
+                SOURCE_TYPE TEXT, SOURCE_KEY TEXT, QUERY_SIGNATURE TEXT,
+                COUNT INTEGER, COUNT_STATE TEXT,
+                PRIMARY KEY (SOURCE_TYPE, SOURCE_KEY, QUERY_SIGNATURE)
+            );
+            CREATE TABLE LOCAL_UNREAD_GALLERY (
+                SOURCE_TYPE TEXT, SOURCE_KEY TEXT, GID INTEGER,
+                PRIMARY KEY (SOURCE_TYPE, SOURCE_KEY, GID)
+            );
+            INSERT INTO LOCAL_UPDATE_STATE VALUES
+                ('QUICK_SEARCH', 'artist:a', 'fixed-chinese', 7, 'EXACT'),
+                ('LOCAL_FOLLOW', 'artist:a', 'old-signature', 8, 'EXACT');
+            INSERT INTO LOCAL_UNREAD_GALLERY(rowid,SOURCE_TYPE,SOURCE_KEY,GID) VALUES
+                (6, 'QUICK_SEARCH', 'artist:a', 42),
+                (7, 'LOCAL_FOLLOW', 'artist:b', 42);
+        ''')
+
+    def tearDown(self):
+        self.db.close()
+
+    def test_lower_bound_survives_empty_unread_and_ignores_other_source(self):
+        self.db.execute('INSERT INTO LOCAL_UPDATE_STATE VALUES (?,?,?,?,?)',
+                        (*self.ARTIST, 0, 'LOWER_BOUND'))
+
+        self.assertEqual([(0, 'LOWER_BOUND', None, None)],
+                         self.db.execute(ARTIST_SNAPSHOT, self.ARTIST).fetchall())
+
+    def test_author_snapshot_limits_late_clear_to_the_entered_batch(self):
+        self.db.execute('INSERT INTO LOCAL_UPDATE_STATE VALUES (?,?,?,?,?)',
+                        (*self.ARTIST, 2, 'EXACT'))
+        self.db.executemany('INSERT INTO LOCAL_UNREAD_GALLERY(rowid,SOURCE_TYPE,SOURCE_KEY,GID) '
+                            'VALUES (?,?,?,?)',
+                            [(8, *self.ARTIST[:2], 42), (9, *self.ARTIST[:2], 43)])
+        snapshot = self.db.execute(ARTIST_SNAPSHOT, self.ARTIST).fetchall()
+        self.assertCountEqual([(2, 'EXACT', 8, 42), (2, 'EXACT', 9, 43)], snapshot)
+        last_row_id = max(row[2] for row in snapshot)
+
+        # A download removes one work, then a scan inserts that GID and a new GID.
+        self.db.execute('DELETE FROM LOCAL_UNREAD_GALLERY WHERE rowid=8')
+        self.db.executemany('INSERT INTO LOCAL_UNREAD_GALLERY(rowid,SOURCE_TYPE,SOURCE_KEY,GID) '
+                            'VALUES (?,?,?,?)',
+                            [(12, *self.ARTIST[:2], 42), (13, *self.ARTIST[:2], 44)])
+        self.db.execute('DELETE FROM LOCAL_UNREAD_GALLERY '
+                        'WHERE SOURCE_TYPE=? AND SOURCE_KEY=? AND rowid<=?',
+                        (*self.ARTIST[:2], last_row_id))
+
+        self.assertEqual([(6, 'QUICK_SEARCH', 'artist:a', 42),
+                          (7, 'LOCAL_FOLLOW', 'artist:b', 42),
+                          (12, 'LOCAL_FOLLOW', 'artist:a', 42),
+                          (13, 'LOCAL_FOLLOW', 'artist:a', 44)],
+                         self.db.execute('SELECT rowid,* FROM LOCAL_UNREAD_GALLERY '
+                                         'ORDER BY rowid').fetchall())
 
 
 if __name__ == '__main__':

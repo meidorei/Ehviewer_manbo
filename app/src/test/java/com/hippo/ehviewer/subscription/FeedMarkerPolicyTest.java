@@ -91,7 +91,7 @@ public class FeedMarkerPolicyTest {
     }
 
     @Test public void artistSnapshotDoesNotDependOnTimestampPrecision() {
-        ArtistUnreadSnapshot snapshot = new ArtistUnreadSnapshot(7, Set.of(10L));
+        ArtistUnreadSnapshot snapshot = new ArtistUnreadSnapshot(7, Set.of(10L), 1, false, true);
         assertEquals(1, snapshot.lastMatch(Arrays.asList(minute(11, 0), minute(10, 0))));
         assertEquals(1, snapshot.lastMatch(Arrays.asList(exact(11, 170), exact(10, 130))));
     }

@@ -1222,10 +1222,11 @@
     <string name="local_update_all_history">追更 %1$d 项 · 书签 %2$d 项\n追更扫描边界：%3$s\n书签扫描边界：%4$s</string>
     <string name="local_update_empty">没有可更新的书签或追更</string>
     <string name="bookmark_tag_marker_description">书签标签：%1$s</string>
+    <string name="artist_follow_updates_incomplete">当前列表未显示全部更新，部分漫画可能在后续页或被过滤</string>
     <string name="local_follow_updates">追更更新</string>
     <string name="local_follow_updates_all">全部</string>
     <string name="local_follow_updates_unread">未读</string>
-    <string name="local_follow_updates_empty">后续成功扫描发现的新漫画会显示在这里，最多保留最近 1000 本。旧更新数字无法还原为历史记录。</string>
+    <string name="local_follow_updates_empty">暂无已保存的追更更新。如果追更栏有更新数字，请返回追更栏点刷新，选择「逐标签第一页」，补回扫描结果中仍能找到的未读漫画。</string>
     <string name="local_follow_updates_no_unread">暂无未读更新，可切换“全部”查看已保存的记录。</string>
     <string name="local_follow_updates_load_failed">更新记录加载失败，请重试。</string>
     <string name="local_follow_updates_retry">重试</string>
