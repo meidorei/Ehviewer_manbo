@@ -17,7 +17,7 @@ gradle/wrapper/gradle-wrapper.properties
 /download/00000006.gif
 open_source_licenses.html
 /.vscode/settings.json
-/.codex/
+/.codex/**/__pycache__/
 
 # Local private data and generated task artifacts: never commit or upload.
 /.private/
