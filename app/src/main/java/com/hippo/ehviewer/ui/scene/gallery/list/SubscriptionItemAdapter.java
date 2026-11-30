@@ -55,6 +55,7 @@ public class SubscriptionItemAdapter extends BaseAdapter {
         if (view == null) {
             view = inflater.inflate(R.layout.item_update_badge_list, parent, false);
         }
+        view.setTag(userTag);
         TextView count = view.findViewById(R.id.update_badge_count);
         TextView indicator = view.findViewById(R.id.update_badge_indicator);
         TextView label = view.findViewById(R.id.update_badge_label);

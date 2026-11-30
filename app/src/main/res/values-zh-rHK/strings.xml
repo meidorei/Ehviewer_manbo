@@ -1094,10 +1094,11 @@
     <string name="settings_reading_queue_cleanup_title">刪除舊下載？</string>
     <string name="settings_reading_queue_cleanup_message">將永久刪除閱讀隊列中最早觀看的 %1$d 部漫畫的整個本機下載目錄，此操作無法復原。</string>
     <string name="bookmark_tag_marker_description">書籤標籤：%1$s</string>
+    <string name="artist_follow_updates_incomplete">目前的列表未顯示全部更新，部分漫畫可能在之後的頁面或被篩選條件隱藏</string>
     <string name="local_follow_updates">追更更新</string>
     <string name="local_follow_updates_all">全部</string>
     <string name="local_follow_updates_unread">未讀</string>
-    <string name="local_follow_updates_empty">往後成功掃描發現的新漫畫會顯示在這裡，最多保留最近 1000 本。舊更新數字無法還原為歷史記錄。</string>
+    <string name="local_follow_updates_empty">暫無已儲存的追更更新。如果追更欄有更新數字，請返回追更欄按重新整理，選擇「逐標籤第一頁」，補回掃描結果中仍可找到的未讀漫畫。</string>
     <string name="local_follow_updates_no_unread">暫無未讀更新，可切換「全部」查看已儲存的記錄。</string>
     <string name="local_follow_updates_load_failed">更新記錄載入失敗，請重試。</string>
     <string name="local_follow_updates_retry">重試</string>

@@ -88,7 +88,7 @@ public final class UpdateBadgeFormatter {
         labelView.setContentDescription(description);
     }
 
-    static boolean hasNewContent(String badge) {
+    public static boolean hasNewContent(String badge) {
         if ("20+".equals(badge)) return true;
         try {
             return Integer.parseInt(badge) > 0;

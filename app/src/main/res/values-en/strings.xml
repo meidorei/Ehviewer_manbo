@@ -880,10 +880,11 @@
     <string name="import_album_success">Imported %d images successfully</string>
 
     <string name="bookmark_tag_marker_description">Bookmark tags: %1$s</string>
+    <string name="artist_follow_updates_incomplete">This list does not show all updates. Some galleries may be on later pages or hidden by filters.</string>
     <string name="local_follow_updates">Follow updates</string>
     <string name="local_follow_updates_all">All</string>
     <string name="local_follow_updates_unread">Unread</string>
-    <string name="local_follow_updates_empty">New follow updates will appear here after a successful scan. Existing update counts cannot be converted into past records. Up to 1000 galleries are kept.</string>
+    <string name="local_follow_updates_empty">No saved follow updates. If the follow drawer shows an update count, tap refresh there and choose “First page of each tag” to recover unread galleries that still appear in the results.</string>
     <string name="local_follow_updates_no_unread">No unread follow updates. Switch to All to see saved records.</string>
     <string name="local_follow_updates_load_failed">Could not load follow updates. Please try again.</string>
     <string name="local_follow_updates_retry">Retry</string>

@@ -27,6 +27,14 @@ public final class LocalFollowRepository {
     public static final String CHECKPOINT_FOLLOW_OPEN = "LOCAL_FOLLOW_OPEN";
     public static final String CHECKPOINT_BOOKMARK_OPEN = "BOOKMARK_OPEN";
     private static final String SHARED_OPEN_ACCOUNT = "shared";
+    static final String ARTIST_UNREAD_SNAPSHOT_SQL =
+            "SELECT state.COUNT,state.COUNT_STATE,unread.rowid,unread.GID " +
+                    "FROM (SELECT ? AS SOURCE_TYPE,? AS SOURCE_KEY,? AS QUERY_SIGNATURE) source " +
+                    "LEFT JOIN LOCAL_UPDATE_STATE state ON state.SOURCE_TYPE=source.SOURCE_TYPE " +
+                    "AND state.SOURCE_KEY=source.SOURCE_KEY " +
+                    "AND state.QUERY_SIGNATURE=source.QUERY_SIGNATURE " +
+                    "LEFT JOIN LOCAL_UNREAD_GALLERY unread ON unread.SOURCE_TYPE=source.SOURCE_TYPE " +
+                    "AND unread.SOURCE_KEY=source.SOURCE_KEY";
     static final String READ_BOOKMARK_SYNC_BOUNDARY_SQL =
             "SELECT \"CURRENT_TIME\",CURRENT_GIDS FROM FEED_CHECKPOINT " +
                     "WHERE SOURCE_TYPE=? AND SOURCE_KEY=? AND QUERY_SIGNATURE=? " +
@@ -365,18 +373,25 @@ public final class LocalFollowRepository {
         }
     }
 
-    public ArtistUnreadSnapshot captureArtistUnread(String tag) {
+    public ArtistUnreadSnapshot captureArtistUnread(String tag, boolean hadUpdateBadge) {
         long lastRowId = 0;
         Set<Long> gids = new LinkedHashSet<>();
-        try (Cursor cursor = EhDB.getDatabase().rawQuery(
-                "SELECT rowid,GID FROM LOCAL_UNREAD_GALLERY WHERE SOURCE_TYPE=? AND SOURCE_KEY=?",
-                new String[]{SOURCE_FOLLOW, tag})) {
-            while (cursor.moveToNext()) {
-                lastRowId = Math.max(lastRowId, cursor.getLong(0));
-                gids.add(cursor.getLong(1));
+        int count = 0;
+        boolean lowerBound = false;
+        try (Cursor cursor = EhDB.getDatabase().rawQuery(ARTIST_UNREAD_SNAPSHOT_SQL,
+                new String[]{SOURCE_FOLLOW, tag, FIXED_CHINESE_SIGNATURE})) {
+            if (cursor.moveToFirst()) {
+                count = cursor.getInt(0);
+                lowerBound = TagUpdateState.State.LOWER_BOUND.name().equals(cursor.getString(1));
+                do {
+                    if (!cursor.isNull(2)) {
+                        lastRowId = Math.max(lastRowId, cursor.getLong(2));
+                        gids.add(cursor.getLong(3));
+                    }
+                } while (cursor.moveToNext());
             }
         }
-        return new ArtistUnreadSnapshot(lastRowId, gids);
+        return new ArtistUnreadSnapshot(lastRowId, gids, count, lowerBound, hadUpdateBadge);
     }
 
     public FeedBoundary readOpenBoundary(String sourceType, String sourceKey,
@@ -721,7 +736,7 @@ public final class LocalFollowRepository {
         return commitDelta(sourceType, sourceKey, signature, checkpointKey,
                 newest, newGids, baseline, capped,
                 SOURCE_FOLLOW.equals(sourceType) && !baseline
-                        ? LocalFollowUpdatesRepository.selectNewGalleries(newGids, matchingGalleries)
+                        ? matchingGalleries
                         : Collections.emptyList());
     }
 
@@ -741,19 +756,20 @@ public final class LocalFollowRepository {
             String sourceType, String sourceKey, String signature,
             CheckpointKey checkpointKey, FeedBoundary newest,
             Collection<Long> newGids, boolean baseline, boolean capped,
-            List<GalleryInfo> newFollowGalleries) {
+            List<GalleryInfo> followGalleries) {
         Database db = EhDB.getDatabase();
         DatabaseStatement insert = null;
         db.beginTransaction();
         try {
             SubscriptionRepository.getInstance().advanceCheckpoint(db, checkpointKey, newest);
+            long detectedAt = System.currentTimeMillis();
+            // Also recover metadata for existing unread matches when the scan finds no new GIDs.
+            // History retains every newly discovered gallery, independently of the 21-row cap.
+            LocalFollowUpdatesRepository.getInstance().recordNew(
+                    db, sourceKey, newGids, followGalleries, detectedAt);
             if (!baseline && newGids != null && !newGids.isEmpty()) {
                 // An open list clears by rowid. SQLite normally reuses the last deleted rowid.
                 // Start above legacy rows and keep the high-water mark even if every row is read.
-                long detectedAt = System.currentTimeMillis();
-                // History retains every discovered gallery, independently of the 21-row counter cap.
-                LocalFollowUpdatesRepository.getInstance().recordNew(
-                        db, sourceKey, newFollowGalleries, detectedAt);
                 long lastRowId;
                 try (Cursor cursor = db.rawQuery("SELECT MAX(" +
                         "COALESCE((SELECT MAX(rowid) FROM LOCAL_UNREAD_GALLERY),0)," +

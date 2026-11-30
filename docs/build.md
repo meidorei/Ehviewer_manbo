@@ -8,7 +8,7 @@
 
 以 [app/build.gradle](../app/build.gradle)、[build.gradle](../build.gradle) 和 [Gradle Wrapper 配置](../gradle/wrapper/gradle-wrapper.properties) 为准。
 
-| 项目 | 2026-11-11 源码值 |
+| 项目 | 2026-11-30 源码值 |
 | --- | --- |
 | Gradle / Android Gradle Plugin | 9.5.0 / 9.3.1 |
 | Kotlin Android / Parcelize | 2.2.10 / 2.1.0 |
@@ -18,9 +18,13 @@
 | ABI | armeabi-v7a、arm64-v8a、x86、x86_64 |
 | namespace | `com.hippo.ehviewer` |
 | Debug applicationId | `com.ehviewer.manbo.debug` |
-| versionName / Debug versionCode | 170 / 170 |
+| versionName / Debug versionCode | 172 / 172 |
 | Release applicationId / versionCode | `com.ehviewer.manbo` / 112（仅配置参考） |
 | GreenDAO schema | 15 |
+
+2026-11-30 已离线组装并核验 Debug v172，包含追更汇总补存旧未读和作者追更分割线修复。固定输出 `app/build/outputs/apk/appRelease/debug/app-appRelease-debug.apk` 为 33,241,815 字节，SHA-256 为 `f10d4c53273f553cc3ae6a3952e8b744e00624b078ea86d9556d65d7f2587656`。APK 包名、版本、四种 ABI 和固定证书的 v1/v2 签名均核验通过。[当次记录](../说明.md#2026-11-30-构建-debug-v172)
+
+2026-11-18 已用 Gradle 9.5.0 完成 `appReleaseDebug` v171 构建和四种 ABI 原生编译。固定输出 `app/build/outputs/apk/appRelease/debug/app-appRelease-debug.apk` 为 33,241,056 字节，SHA-256 为 `d2386dab654269ff72c7ec10c9e535919aef1c20d000b1ac12d51594451336a9`。APK 与元数据中的包名、版本及固定证书的 v1/v2 签名均通过核验。当次未运行单元测试、未安装手机。[当次记录](../说明.md#2026-11-18-在新环境构建-debug-v171)
 
 2026-11-11：完成追更计数、分割线、页面来源、归档导入和备份目录映射修复；固定 JDK/SDK 离线 Java/Kotlin 编译通过。当次相关单元测试 57 份 XML 共 398 项：396 通过、0 失败、0 错误、2 项既有旧 Robolectric schema 测试跳过。SQLite 回放 26 项通过，包含新加的真实 DAO 目录映射 SQL 回放。未组装或安装 APK，版本保持 170、schema 保持 15；未做真机视觉、SAF、实际进程重启及联网验收。下方历史 APK 不包含本轮修改。
 
@@ -80,6 +84,8 @@ af169dcf1d3e44c326b55a1c631c371d3adfe06b8bed34839f03a89cf1f1e9df
 Codex 沙箱的 Java home 可能指向临时用户，其自动生成的 Debug key 不能用于覆盖主机现有 Debug 应用。若当前沙箱限制工作区外 SDK 访问，Gradle 编译、测试和组装从第一次调用就申请沙箱外执行权限，避免读取 SDK 文件时遇到 AccessDeniedException；非沙箱环境按现有权限运行。
 
 每次 Gradle 检查、编译、测试或组装都先确认 JDK/SDK 存在，并在实际命令进程设置上述环境；不要依赖 PATH、`local.properties` 或自动发现。签名预检是新 APK 组装的前置要求。环境缺失时先只读探测现有安装；若仍需安装工具、依赖或创建环境，先说明版本、用途、来源和命令、展开后的绝对目录、可否改位置、影响及撤销方法，等待用户明确同意后执行。
+
+本次新 SDK 环境使用 Platform 35、Build Tools 36.0.0、NDK 30.0.15729638 和 CMake 3.22.1。AGP 在第一次构建时还会检查 SDK 的 Platform-Tools，本次自动补装了 37.0.1。需要离线构建时应提前准备这些 SDK 组件及 Gradle 依赖缓存。
 
 已有 Gradle 分发与依赖缓存时，可给下方命令追加 `--offline`。它不会阻止 Wrapper 在分发缺失时下载 Gradle；首次使用或缓存缺失时应先确认所需安装与下载方案。正常构建可能超过 60 秒，使用异步执行并等待同一次构建完成。
 
