@@ -1,16 +1,21 @@
 package com.hippo.ehviewer.ui.scene.gallery.list;
 
+import android.content.Context;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.util.Log;
 import android.view.LayoutInflater;
+import android.view.Menu;
+import android.view.MenuItem;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.RadioGroup;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.appcompat.app.AlertDialog;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
@@ -19,6 +24,7 @@ import com.hippo.ehviewer.client.EhCacheKeyFactory;
 import com.hippo.ehviewer.client.EhTagDatabase;
 import com.hippo.ehviewer.client.EhUtils;
 import com.hippo.ehviewer.client.data.GalleryInfo;
+import com.hippo.ehviewer.subscription.LocalFollowRepository;
 import com.hippo.ehviewer.subscription.LocalFollowUpdatesRepository;
 import com.hippo.ehviewer.subscription.LocalFollowUpdatesRepository.Entry;
 import com.hippo.ehviewer.subscription.LocalRefreshJobStore;
@@ -32,10 +38,9 @@ import com.hippo.widget.LoadImageView;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Local snapshots of discovered follow updates, independent of per-tag unread counts. */
+/** Current local follow updates, grouped by gallery. */
 public final class LocalFollowUpdatesScene extends ToolbarScene
         implements LocalUpdateService.Listener {
-    private static final String KEY_UNREAD = "follow_updates_unread";
     private static final String KEY_LIMIT = "follow_updates_limit";
     private static final String KEY_ANCHOR_GID = "follow_updates_anchor_gid";
     private static final String KEY_ANCHOR_POSITION = "follow_updates_anchor_position";
@@ -43,7 +48,6 @@ public final class LocalFollowUpdatesScene extends ToolbarScene
 
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final List<Entry> items = new ArrayList<>();
-    private boolean unreadOnly;
     private int visibleLimit = LocalFollowUpdatesRepository.PAGE_SIZE;
     private long anchorGid = -1;
     private int anchorPosition;
@@ -53,6 +57,8 @@ public final class LocalFollowUpdatesScene extends ToolbarScene
     private boolean hasMore;
     private boolean loadFailed;
     private boolean active;
+    private boolean clearing;
+    private MenuItem clearAction;
     private RecyclerView recycler;
     private LinearLayoutManager layoutManager;
     private UpdatesAdapter adapter;
@@ -60,16 +66,14 @@ public final class LocalFollowUpdatesScene extends ToolbarScene
     private TextView message;
     private View retry;
     private View footer;
+    private View incompleteNotice;
 
     @Override
     public void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         if (savedInstanceState != null) {
-            unreadOnly = savedInstanceState.getBoolean(KEY_UNREAD);
             visibleLimit = Math.max(LocalFollowUpdatesRepository.PAGE_SIZE,
-                    Math.min(LocalFollowUpdatesRepository.CAPACITY,
-                            savedInstanceState.getInt(KEY_LIMIT,
-                                    LocalFollowUpdatesRepository.PAGE_SIZE)));
+                    savedInstanceState.getInt(KEY_LIMIT, LocalFollowUpdatesRepository.PAGE_SIZE));
             anchorGid = savedInstanceState.getLong(KEY_ANCHOR_GID, -1);
             anchorPosition = savedInstanceState.getInt(KEY_ANCHOR_POSITION);
             anchorOffset = savedInstanceState.getInt(KEY_ANCHOR_OFFSET);
@@ -99,20 +103,7 @@ public final class LocalFollowUpdatesScene extends ToolbarScene
             }
         });
         retry.setOnClickListener(ignored -> reload(true));
-        RadioGroup filters = view.findViewById(R.id.follow_updates_filters);
-        filters.check(unreadOnly ? R.id.follow_updates_unread : R.id.follow_updates_all);
-        filters.setOnCheckedChangeListener((group, checkedId) -> {
-            boolean nextUnread = checkedId == R.id.follow_updates_unread;
-            if (nextUnread == unreadOnly) return;
-            unreadOnly = nextUnread;
-            visibleLimit = LocalFollowUpdatesRepository.PAGE_SIZE;
-            anchorGid = -1;
-            anchorPosition = 0;
-            anchorOffset = 0;
-            items.clear();
-            adapter.notifyDataSetChanged();
-            reload(false);
-        });
+        incompleteNotice = view.findViewById(R.id.follow_updates_incomplete);
         renderStatus();
         return view;
     }
@@ -122,6 +113,62 @@ public final class LocalFollowUpdatesScene extends ToolbarScene
         super.onViewCreated(view, savedInstanceState);
         setTitle(R.string.local_follow_updates);
         setNavigationIcon(R.drawable.v_arrow_left_dark_x24);
+    }
+
+    @Override
+    public int getMenuResId() {
+        return R.menu.local_follow_updates;
+    }
+
+    @Override
+    public void onMenuCreated(Menu menu) {
+        clearAction = menu.findItem(R.id.action_clear_all);
+        clearAction.setEnabled(!clearing);
+    }
+
+    @Override
+    public boolean onMenuItemClick(MenuItem item) {
+        if (item.getItemId() != R.id.action_clear_all) return false;
+        new AlertDialog.Builder(requireContext())
+                .setMessage(R.string.local_follow_updates_clear_confirm)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.local_follow_updates_clear, (dialog, which) -> clearUpdates())
+                .show();
+        return true;
+    }
+
+    private void clearUpdates() {
+        if (clearing || clearAction == null) return;
+        clearing = true;
+        clearAction.setEnabled(false);
+        Context context = requireContext().getApplicationContext();
+        SubscriptionRepository.getInstance().execute(() -> {
+            try {
+                LocalFollowUpdatesRepository.getInstance().clearAllUpdates();
+            } catch (RuntimeException error) {
+                Log.e("LocalFollowUpdates", "Failed to clear follow updates", error);
+                mainHandler.post(() -> {
+                    finishClear();
+                    Toast.makeText(context, R.string.local_follow_updates_clear_failed, Toast.LENGTH_LONG).show();
+                });
+                return;
+            }
+            mainHandler.post(() -> {
+                finishClear();
+                visibleLimit = LocalFollowUpdatesRepository.PAGE_SIZE;
+                anchorGid = -1;
+                anchorPosition = 0;
+                anchorOffset = 0;
+                items.clear();
+                if (adapter != null) adapter.notifyDataSetChanged();
+                reload(false);
+            });
+        });
+    }
+
+    private void finishClear() {
+        clearing = false;
+        if (clearAction != null) clearAction.setEnabled(true);
     }
 
     @Override
@@ -146,7 +193,6 @@ public final class LocalFollowUpdatesScene extends ToolbarScene
     @Override
     public void onSaveInstanceState(@NonNull Bundle outState) {
         rememberAnchor();
-        outState.putBoolean(KEY_UNREAD, unreadOnly);
         outState.putInt(KEY_LIMIT, visibleLimit);
         outState.putLong(KEY_ANCHOR_GID, anchorGid);
         outState.putInt(KEY_ANCHOR_POSITION, anchorPosition);
@@ -163,6 +209,7 @@ public final class LocalFollowUpdatesScene extends ToolbarScene
             recycler.stopScroll();
             recycler.setAdapter(null);
         }
+        clearAction = null;
         recycler = null;
         layoutManager = null;
         adapter = null;
@@ -170,6 +217,7 @@ public final class LocalFollowUpdatesScene extends ToolbarScene
         message = null;
         retry = null;
         footer = null;
+        incompleteNotice = null;
         items.clear();
         super.onDestroyView();
     }
@@ -190,7 +238,6 @@ public final class LocalFollowUpdatesScene extends ToolbarScene
         if (preservePosition) rememberAnchor();
         final int generation = ++requestGeneration;
         final int limit = visibleLimit;
-        final boolean filter = unreadOnly;
         final long requestedAnchor = preservePosition ? anchorGid : -1;
         loading = true;
         loadFailed = false;
@@ -199,25 +246,22 @@ public final class LocalFollowUpdatesScene extends ToolbarScene
             try {
                 // Reload the visible prefix: newly inserted or read rows cannot shift an offset
                 // and silently skip a gallery between pages. Only 50 more cards become visible.
-                List<Entry> result = LocalFollowUpdatesRepository.getInstance().listUpdates(
-                        filter, 0, Math.min(LocalFollowUpdatesRepository.CAPACITY, limit + 1));
+                LocalFollowUpdatesRepository repository = LocalFollowUpdatesRepository.getInstance();
+                List<Entry> result = repository.listUpdates(limit + 1);
                 int resolvedLimit = limit;
                 if (FollowUpdatesPagingPolicy.needsAnchorLookup(requestedAnchor,
                         findPosition(result, requestedAnchor), limit, result.size())) {
-                    // A scan may have pushed a still-existing anchor outside the old prefix.
-                    // Only then inspect the bounded history and reveal enough pages to keep it.
-                    result = LocalFollowUpdatesRepository.getInstance().listUpdates(
-                            filter, 0, LocalFollowUpdatesRepository.CAPACITY);
+                    resolvedLimit = FollowUpdatesPagingPolicy.limitIncludingAnchor(limit,
+                            repository.anchorPosition(requestedAnchor), LocalFollowUpdatesRepository.PAGE_SIZE);
+                    if (resolvedLimit > limit) result = repository.listUpdates(resolvedLimit + 1);
                 }
-                resolvedLimit = FollowUpdatesPagingPolicy.limitIncludingAnchor(limit,
-                        findPosition(result, requestedAnchor),
-                        LocalFollowUpdatesRepository.PAGE_SIZE,
-                        LocalFollowUpdatesRepository.CAPACITY);
+                boolean incomplete = LocalFollowRepository.getInstance().hasIncompleteFollowScan();
                 final List<Entry> loaded = result;
                 final int loadedLimit = resolvedLimit;
                 mainHandler.post(() -> {
                     if (recycler == null || generation != requestGeneration) return;
                     if (preservePosition) rememberAnchor();
+                    incompleteNotice.setVisibility(incomplete ? View.VISIBLE : View.GONE);
                     visibleLimit = loadedLimit;
                     hasMore = loaded.size() > loadedLimit;
                     items.clear();
@@ -243,8 +287,7 @@ public final class LocalFollowUpdatesScene extends ToolbarScene
         if (!active || recycler == null || layoutManager == null || loading || loadFailed
                 || !hasMore || items.isEmpty()) return;
         if (layoutManager.findLastVisibleItemPosition() < items.size() - 5) return;
-        visibleLimit = Math.min(LocalFollowUpdatesRepository.CAPACITY,
-                visibleLimit + LocalFollowUpdatesRepository.PAGE_SIZE);
+        visibleLimit = visibleLimit + LocalFollowUpdatesRepository.PAGE_SIZE;
         reload(true);
     }
 
@@ -281,7 +324,6 @@ public final class LocalFollowUpdatesScene extends ToolbarScene
         progress.setVisibility(loading ? View.VISIBLE : View.GONE);
         message.setVisibility(!loading && (empty || loadFailed) ? View.VISIBLE : View.GONE);
         message.setText(loadFailed ? R.string.local_follow_updates_load_failed
-                : unreadOnly ? R.string.local_follow_updates_no_unread
                 : R.string.local_follow_updates_empty);
         retry.setVisibility(loadFailed ? View.VISIBLE : View.GONE);
         footer.setVisibility(loading || empty || loadFailed ? View.VISIBLE : View.GONE);
@@ -313,11 +355,17 @@ public final class LocalFollowUpdatesScene extends ToolbarScene
         public void onBindViewHolder(@NonNull UpdateHolder holder, int position) {
             Entry entry = items.get(position);
             GalleryInfo gallery = entry.gallery;
-            holder.thumb.load(EhCacheKeyFactory.getThumbKey(gallery.gid), gallery.thumb);
-            holder.title.setText(EhUtils.getSuitableTitle(gallery));
+            boolean canOpen = gallery.token != null && !gallery.token.isEmpty();
+            if (gallery.thumb != null) {
+                holder.thumb.load(EhCacheKeyFactory.getThumbKey(gallery.gid), gallery.thumb);
+            } else {
+                holder.thumb.unload();
+            }
+            String title = EhUtils.getSuitableTitle(gallery);
+            holder.title.setText(title == null || title.isEmpty() ? "GID " + gallery.gid : title);
+            holder.posted.setVisibility(gallery.posted == null ? View.GONE : View.VISIBLE);
             holder.posted.setText(getString(R.string.local_follow_updates_posted,
                     gallery.posted == null ? "" : gallery.posted));
-            holder.unread.setVisibility(entry.readAt == 0 ? View.VISIBLE : View.GONE);
             EhTagDatabase database = EhTagDatabase.getInstance(holder.itemView.getContext());
             StringBuilder tags = new StringBuilder();
             for (String tag : entry.matchedTags) {
@@ -325,8 +373,11 @@ public final class LocalFollowUpdatesScene extends ToolbarScene
                 tags.append(FollowLabelFormatter.present(tag, database).displayName);
             }
             holder.tags.setText(getString(R.string.local_follow_updates_tags, tags.toString()));
-            holder.itemView.setOnClickListener(view -> openDetail(entry));
-            holder.thumb.setOnClickListener(view -> openDetail(entry));
+            View.OnClickListener open = canOpen ? view -> openDetail(entry) : null;
+            holder.itemView.setOnClickListener(open);
+            holder.itemView.setClickable(canOpen);
+            holder.thumb.setOnClickListener(open);
+            holder.thumb.setClickable(canOpen);
         }
 
         @Override
@@ -345,7 +396,6 @@ public final class LocalFollowUpdatesScene extends ToolbarScene
         final TextView title;
         final TextView posted;
         final TextView tags;
-        final TextView unread;
 
         UpdateHolder(View view) {
             super(view);
@@ -353,7 +403,6 @@ public final class LocalFollowUpdatesScene extends ToolbarScene
             title = view.findViewById(R.id.title);
             posted = view.findViewById(R.id.posted);
             tags = view.findViewById(R.id.follow_updates_tags);
-            unread = view.findViewById(R.id.follow_updates_unread_badge);
         }
     }
 }

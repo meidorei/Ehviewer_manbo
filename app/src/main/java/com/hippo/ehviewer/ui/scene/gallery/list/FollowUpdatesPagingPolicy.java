@@ -1,6 +1,6 @@
 package com.hippo.ehviewer.ui.scene.gallery.list;
 
-/** Decisions for retaining an anchor while revealing a bounded local feed in pages. */
+/** Decisions for retaining an anchor while revealing the local feed in pages. */
 final class FollowUpdatesPagingPolicy {
     private FollowUpdatesPagingPolicy() {}
 
@@ -13,8 +13,8 @@ final class FollowUpdatesPagingPolicy {
     }
 
     static int limitIncludingAnchor(int visibleLimit, int anchorPosition,
-                                    int pageSize, int capacity) {
+                                    int pageSize) {
         if (anchorPosition < visibleLimit) return visibleLimit;
-        return Math.min(capacity, ((anchorPosition / pageSize) + 1) * pageSize);
+        return ((anchorPosition / pageSize) + 1) * pageSize;
     }
 }

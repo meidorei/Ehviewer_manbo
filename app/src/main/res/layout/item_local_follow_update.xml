@@ -31,16 +31,6 @@
             android:padding="12dp">
 
             <TextView
-                android:id="@+id/follow_updates_unread_badge"
-                style="@style/TextAppearance.CardMessage"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginBottom="4dp"
-                android:text="@string/local_follow_updates_unread"
-                android:textColor="?android:attr/textColorPrimary"
-                android:textStyle="bold" />
-
-            <TextView
                 android:id="@+id/title"
                 style="@style/CardTitle"
                 android:layout_width="match_parent"

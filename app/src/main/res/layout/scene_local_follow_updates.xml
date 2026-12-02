@@ -4,31 +4,13 @@
     android:layout_height="match_parent"
     android:orientation="vertical">
 
-    <RadioGroup
-        android:id="@+id/follow_updates_filters"
+    <TextView
+        android:id="@+id/follow_updates_incomplete"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:paddingStart="16dp"
-        android:paddingEnd="16dp"
-        android:saveEnabled="false">
-
-        <RadioButton
-            android:id="@+id/follow_updates_all"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:minHeight="48dp"
-            android:text="@string/local_follow_updates_all" />
-
-        <RadioButton
-            android:id="@+id/follow_updates_unread"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:minHeight="48dp"
-            android:text="@string/local_follow_updates_unread" />
-    </RadioGroup>
+        android:padding="12dp"
+        android:text="@string/local_follow_updates_incomplete"
+        android:visibility="gone" />
 
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/recycler_view"

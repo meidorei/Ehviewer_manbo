@@ -94,8 +94,7 @@ def verify_follow_reset(bookmark_trace):
                        "VALUES ('old','LOCAL_FOLLOW',?,?,'FOLLOW_TAG',17)", (tag, signature))
         db.execute("INSERT INTO FEED_CHECKPOINT(ACCOUNT_KEY,SOURCE_TYPE,SOURCE_KEY,QUERY_SIGNATURE,UPDATED_AT) "
                    "VALUES ('guest','SUBSCRIPTION_AGGREGATE','watched','',18)")
-        db.execute("INSERT INTO LOCAL_FOLLOW_UPDATES VALUES (42,17,0,'{}','[]')")
-        db.execute("INSERT INTO LOCAL_FOLLOW_UPDATES VALUES (43,17,18,'{}','[]')")
+        db.execute("UPDATE LOCAL_FOLLOW_UPDATES SET GALLERY_JSON='{}' WHERE GID=1")
         db.commit()
 
     with tempfile.TemporaryDirectory(prefix="follow-reset-test-") as directory:
@@ -105,8 +104,9 @@ def verify_follow_reset(bookmark_trace):
         before = snapshot(db)
         replay(db, follow_trace["writes"])
         after = snapshot(db)
+        assert before["LOCAL_FOLLOW_UPDATES"] and not after["LOCAL_FOLLOW_UPDATES"]
         for table in before.keys() - {"FEED_CHECKPOINT", "LOCAL_BASELINE_QUEUE", "LOCAL_GLOBAL_CURSOR",
-                                      "LOCAL_UPDATE_STATE", "LOCAL_UNREAD_GALLERY"}:
+                                      "LOCAL_UPDATE_STATE", "LOCAL_UNREAD_GALLERY", "LOCAL_FOLLOW_UPDATES"}:
             assert after[table] == before[table], table
         assert db.execute("SELECT * FROM FEED_CHECKPOINT WHERE SOURCE_TYPE NOT IN "
                           "('LOCAL_FOLLOW_RESET','LOCAL_FOLLOW_OPEN') ORDER BY rowid").fetchall() == [
@@ -160,7 +160,7 @@ def verify_follow_reset(bookmark_trace):
         db.close()
     print(json.dumps({"follow_checks": 10, "failures": 0,
                       "scenarios": ["exact and lower-bound counts cleared", "zero and missing states",
-                                    "reading markers advanced", "history and bookmark isolation", "repeat", "reopen",
+                                    "reading markers advanced", "current card cleanup and bookmark isolation", "repeat", "reopen",
                                     "late open preserves new unread and reset boundary", "removal and readd",
                                     "retained tag", "transaction rollback"]}))
 

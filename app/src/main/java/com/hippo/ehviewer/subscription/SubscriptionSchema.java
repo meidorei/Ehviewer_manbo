@@ -16,6 +16,30 @@ public final class SubscriptionSchema {
     static final String CREATE_FOLLOW_UPDATES_INDEX =
             "CREATE INDEX IF NOT EXISTS IDX_LOCAL_FOLLOW_UPDATES_ORDER " +
                     "ON LOCAL_FOLLOW_UPDATES(FIRST_SEEN_AT DESC,GID DESC)";
+    static final String FOLLOW_GID_INDEX =
+            "CREATE INDEX IF NOT EXISTS IDX_LOCAL_UNREAD_GID ON LOCAL_UNREAD_GALLERY(SOURCE_TYPE,GID,SOURCE_KEY)";
+    static final String FOLLOW_INSERT_TRIGGER =
+            "CREATE TRIGGER IF NOT EXISTS LOCAL_FOLLOW_UNREAD_INSERT AFTER INSERT ON LOCAL_UNREAD_GALLERY " +
+                    "WHEN NEW.SOURCE_TYPE='LOCAL_FOLLOW' BEGIN " +
+                    "INSERT OR IGNORE INTO LOCAL_FOLLOW_UPDATES " +
+                    "(GID,FIRST_SEEN_AT,GALLERY_JSON,MATCHED_TAGS_JSON) VALUES(NEW.GID,NEW.DETECTED_AT,'','[]'); END";
+    static final String FOLLOW_DELETE_TRIGGER =
+            "CREATE TRIGGER IF NOT EXISTS LOCAL_FOLLOW_UNREAD_DELETE AFTER DELETE ON LOCAL_UNREAD_GALLERY " +
+                    "WHEN OLD.SOURCE_TYPE='LOCAL_FOLLOW' BEGIN " +
+                    "DELETE FROM LOCAL_FOLLOW_UPDATES WHERE GID=OLD.GID AND NOT EXISTS " +
+                    "(SELECT 1 FROM LOCAL_UNREAD_GALLERY WHERE SOURCE_TYPE=OLD.SOURCE_TYPE AND GID=OLD.GID); END";
+    static final String DROP_ORPHAN_HISTORY =
+            "DELETE FROM LOCAL_FOLLOW_UPDATES WHERE NOT EXISTS (SELECT 1 FROM LOCAL_UNREAD_GALLERY " +
+                    "WHERE SOURCE_TYPE='LOCAL_FOLLOW' AND GID=LOCAL_FOLLOW_UPDATES.GID)";
+    static final String RESTORE_MISSING_CARDS =
+            "INSERT OR IGNORE INTO LOCAL_FOLLOW_UPDATES(GID,FIRST_SEEN_AT,GALLERY_JSON,MATCHED_TAGS_JSON) " +
+                    "SELECT GID,MIN(DETECTED_AT),'','[]' FROM LOCAL_UNREAD_GALLERY " +
+                    "WHERE SOURCE_TYPE='LOCAL_FOLLOW' GROUP BY GID";
+    static final String RECOUNT_FOLLOWS =
+            "UPDATE LOCAL_UPDATE_STATE SET COUNT=(SELECT COUNT(*) FROM LOCAL_UNREAD_GALLERY u " +
+                    "WHERE u.SOURCE_TYPE='LOCAL_FOLLOW' AND u.SOURCE_KEY=LOCAL_UPDATE_STATE.SOURCE_KEY),COUNT_STATE='EXACT' " +
+                    "WHERE SOURCE_TYPE='LOCAL_FOLLOW'";
+
     private static final String[] SQL = {
             CREATE_FOLLOW_UPDATES_TABLE,
             CREATE_FOLLOW_UPDATES_INDEX,
@@ -112,7 +136,8 @@ public final class SubscriptionSchema {
                     "\"ERROR\" TEXT NOT NULL DEFAULT ''," +
                     "UNIQUE(\"SOURCE_TYPE\",\"SOURCE_KEY\"))",
             "CREATE INDEX IF NOT EXISTS \"IDX_LOCAL_BASELINE_PENDING\" ON " +
-                    "\"LOCAL_BASELINE_QUEUE\" (\"STATUS\",\"_id\")"
+                    "\"LOCAL_BASELINE_QUEUE\" (\"STATUS\",\"_id\")",
+            FOLLOW_GID_INDEX, FOLLOW_INSERT_TRIGGER, FOLLOW_DELETE_TRIGGER
     };
 
     private static final String[] DROP_SQL = {
@@ -159,6 +184,22 @@ public final class SubscriptionSchema {
         // History starts empty: legacy unread rows have neither tokens nor gallery snapshots.
         db.execSQL(CREATE_FOLLOW_UPDATES_TABLE);
         db.execSQL(CREATE_FOLLOW_UPDATES_INDEX);
+    }
+
+    public static void upgradeToV16(SQLiteDatabase db) {
+        // importDB also upgrades external backups without SQLiteOpenHelper's transaction.
+        db.beginTransaction();
+        try {
+            db.execSQL(FOLLOW_GID_INDEX);
+            db.execSQL(DROP_ORPHAN_HISTORY);
+            db.execSQL(RESTORE_MISSING_CARDS);
+            db.execSQL(RECOUNT_FOLLOWS);
+            db.execSQL(FOLLOW_INSERT_TRIGGER);
+            db.execSQL(FOLLOW_DELETE_TRIGGER);
+            db.setTransactionSuccessful();
+        } finally {
+            db.endTransaction();
+        }
     }
 
     private static boolean hasColumn(SQLiteDatabase db, String table, String column) {

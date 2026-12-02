@@ -50,6 +50,7 @@ import com.hippo.lib.yorozuya.ViewUtils;
 
 import java.util.ArrayList;
 import java.util.Map;
+import java.util.HashMap;
 import java.util.Comparator;
 
 import static com.hippo.ehviewer.Settings.*;
@@ -232,16 +233,16 @@ public class SubscriptionDraw implements LocalUpdateService.Listener {
         SubscriptionRepository repository = SubscriptionRepository.getInstance();
         repository.execute(() -> {
             LocalFollowRepository local = LocalFollowRepository.getInstance();
+            Map<String, TagUpdateState> states = new HashMap<>();
             for (UserTag tag : snapshot.userTags) {
                 TagUpdateState state = local.readState(LocalFollowRepository.SOURCE_FOLLOW,
                         tag.tagName, LocalFollowRepository.FIXED_CHINESE_SIGNATURE);
-                tag.followCount = state.checkedAt == 0 ? null : state.displayCount();
+                states.put(tag.tagName, state);
+                tag.followCount = state.checkedAt == 0 && state.count == 0 ? null : state.displayCount();
             }
             if (sort) snapshot.userTags.sort((left, right) -> {
-                TagUpdateState a = local.readState(LocalFollowRepository.SOURCE_FOLLOW,
-                        left.tagName, LocalFollowRepository.FIXED_CHINESE_SIGNATURE);
-                TagUpdateState b = local.readState(LocalFollowRepository.SOURCE_FOLLOW,
-                        right.tagName, LocalFollowRepository.FIXED_CHINESE_SIGNATURE);
+                TagUpdateState a = states.get(left.tagName);
+                TagUpdateState b = states.get(right.tagName);
                 int aRank = a.state == TagUpdateState.State.LOWER_BOUND
                         ? TagUpdateState.DISPLAY_CAP + 1 : a.count;
                 int bRank = b.state == TagUpdateState.State.LOWER_BOUND

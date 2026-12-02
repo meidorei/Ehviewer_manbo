@@ -1047,10 +1047,11 @@
     <string name="bookmark_tag_marker_description">書籤標籤：%1$s</string>
     <string name="artist_follow_updates_incomplete">目前的清單未顯示所有更新，部分漫畫可能在後續頁面或被篩選條件隱藏</string>
     <string name="local_follow_updates">追更更新</string>
-    <string name="local_follow_updates_all">全部</string>
-    <string name="local_follow_updates_unread">未讀</string>
-    <string name="local_follow_updates_empty">目前沒有已儲存的追更更新。如果追更欄有更新數字，請回到追更欄點選重新整理，選擇「逐標籤第一頁」，補回掃描結果中仍可找到的未讀漫畫。</string>
-    <string name="local_follow_updates_no_unread">暫無未讀更新，可切換「全部」查看已儲存的記錄。</string>
+    <string name="local_follow_updates_clear">清空</string>
+    <string name="local_follow_updates_clear_confirm">清空全部追更更新紀錄，並將所有追更標籤的未讀數歸零？已下載的漫畫會保留。</string>
+    <string name="local_follow_updates_clear_failed">清空追更更新失敗，請重試。</string>
+    <string name="local_follow_updates_empty">目前沒有未讀追更。</string>
+    <string name="local_follow_updates_incomplete">部分標籤未掃描到上次更新，目前只計入已發現的漫畫。</string>
     <string name="local_follow_updates_load_failed">更新記錄載入失敗，請重試。</string>
     <string name="local_follow_updates_retry">重試</string>
     <string name="local_follow_updates_posted">發佈：%1$s</string>

@@ -163,7 +163,14 @@ import org.greenrobot.eventbus.EventBus;
 import org.greenrobot.eventbus.Subscribe;
 import org.greenrobot.eventbus.ThreadMode;
 
+import java.io.BufferedInputStream;
+import java.io.BufferedOutputStream;
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
 import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.util.ArrayList;
@@ -202,6 +209,8 @@ public final class GalleryListScene extends BaseScene
             new FeedNavigationPolicy.OpenCompletion();
     private long mUnreadSnapshotAt;
     private ArtistUnreadSnapshot mArtistUnread;
+    private File mArtistSnapshotFile;
+    private static final String KEY_ARTIST_UNREAD_FILE = "artist_unread_file";
     private boolean mArtistFirstPageChecked;
     private BookmarkTagMarkerPolicy mBookmarkTagMarkers = BookmarkTagMarkerPolicy.EMPTY;
 
@@ -421,6 +430,7 @@ public final class GalleryListScene extends BaseScene
         mUnreadOpenCompletion.reset(mFeedSourceContext, false);
         mPendingFeedRequest = null;
         LocalFollowRepository local = LocalFollowRepository.getInstance();
+        discardArtistSnapshotFile();
         mArtistUnread = null;
         mArtistFirstPageChecked = false;
         if (mFeedSourceContext.isFollowedArtist()) {
@@ -442,6 +452,7 @@ public final class GalleryListScene extends BaseScene
         BookmarkUpdatePolicy.Result policy = BookmarkUpdatePolicy.resolve(search);
         mFeedSourceContext = new FeedSourceContext(FeedSourceContext.Type.QUICK_SEARCH,
                 Long.toString(search.getId()), policy.signature);
+        discardArtistSnapshotFile();
         mArtistUnread = null;
         mUnreadOpenCompletion.reset(mFeedSourceContext, false);
         mPendingFeedRequest = null;
@@ -728,8 +739,7 @@ public final class GalleryListScene extends BaseScene
                     KEY_UNREAD_SNAPSHOT_AT, 0);
             if (mFeedSourceContext.isFollowedArtist()) {
                 mArtistUnread = new ArtistUnreadSnapshot(mUnreadSnapshotAt,
-                        SubscriptionRepository.parseGids(
-                                savedInstanceState.getString(KEY_ARTIST_UNREAD_GIDS)),
+                        restoreArtistSnapshotGids(savedInstanceState),
                         savedInstanceState.getInt(KEY_ARTIST_UNREAD_COUNT),
                         savedInstanceState.getBoolean(KEY_ARTIST_UNREAD_LOWER_BOUND),
                         savedInstanceState.getBoolean(KEY_ARTIST_HAD_UPDATE_BADGE));
@@ -765,8 +775,7 @@ public final class GalleryListScene extends BaseScene
             outState.putBoolean(KEY_UNREAD_CLEARED, mUnreadOpenCompletion.savedCommitted());
             outState.putLong(KEY_UNREAD_SNAPSHOT_AT, mUnreadSnapshotAt);
             if (mArtistUnread != null) {
-                outState.putString(KEY_ARTIST_UNREAD_GIDS,
-                        SubscriptionRepository.serializeGids(mArtistUnread.gids()));
+                saveArtistSnapshotGids(outState);
                 outState.putInt(KEY_ARTIST_UNREAD_COUNT, mArtistUnread.count());
                 outState.putBoolean(KEY_ARTIST_UNREAD_LOWER_BOUND, mArtistUnread.lowerBound());
                 outState.putBoolean(KEY_ARTIST_HAD_UPDATE_BADGE, mArtistUnread.hadUpdateBadge());
@@ -775,8 +784,60 @@ public final class GalleryListScene extends BaseScene
         }
     }
 
+    // Large author batches must not exhaust Android's shared saved-state Binder buffer.
+    private void saveArtistSnapshotGids(Bundle state) {
+        Set<Long> gids = mArtistUnread.gids();
+        if (gids.size() <= 1024) {
+            state.putString(KEY_ARTIST_UNREAD_GIDS, SubscriptionRepository.serializeGids(gids));
+            return;
+        }
+        try {
+            if (mArtistSnapshotFile == null || !mArtistSnapshotFile.exists()) {
+                mArtistSnapshotFile = File.createTempFile("artist-unread-", ".bin", requireContext().getCacheDir());
+                try (DataOutputStream out = new DataOutputStream(new BufferedOutputStream(
+                        new FileOutputStream(mArtistSnapshotFile)))) {
+                    out.writeInt(gids.size());
+                    for (long gid : gids) out.writeLong(gid);
+                }
+            }
+            state.putString(KEY_ARTIST_UNREAD_FILE, mArtistSnapshotFile.getName());
+        } catch (IOException e) {
+            discardArtistSnapshotFile();
+            Log.w("GalleryListScene", "Could not save the author reading marker", e);
+        }
+    }
+
+    private Set<Long> restoreArtistSnapshotGids(Bundle state) {
+        String name = state.getString(KEY_ARTIST_UNREAD_FILE);
+        if (name == null || !name.matches("artist-unread-[a-zA-Z0-9_-]+[.]bin")) {
+            return SubscriptionRepository.parseGids(state.getString(KEY_ARTIST_UNREAD_GIDS));
+        }
+        mArtistSnapshotFile = new File(requireContext().getCacheDir(), name);
+        try (DataInputStream in = new DataInputStream(new BufferedInputStream(
+                new FileInputStream(mArtistSnapshotFile)))) {
+            int count = in.readInt();
+            if (count < 0 || mArtistSnapshotFile.length() != 4L + 8L * count) {
+                throw new IOException("Incomplete author reading marker");
+            }
+            Set<Long> gids = new LinkedHashSet<>();
+            for (int i = 0; i < count; i++) gids.add(in.readLong());
+            return gids;
+        } catch (IOException e) {
+            Log.w("GalleryListScene", "Could not restore the author reading marker", e);
+            return Collections.emptySet();
+        }
+    }
+
+    private void discardArtistSnapshotFile() {
+        if (mArtistSnapshotFile != null) {
+            mArtistSnapshotFile.delete();
+            mArtistSnapshotFile = null;
+        }
+    }
+
     @Override
     public void onDestroy() {
+        if (isRemoving()) discardArtistSnapshotFile();
         super.onDestroy();
         mClient = null;
         mUrlBuilder = null;
