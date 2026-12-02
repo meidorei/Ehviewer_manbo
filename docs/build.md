@@ -20,7 +20,7 @@
 | Debug applicationId | `com.ehviewer.manbo.debug` |
 | versionName / Debug versionCode | 172 / 172 |
 | Release applicationId / versionCode | `com.ehviewer.manbo` / 112（仅配置参考） |
-| GreenDAO schema | 15 |
+| GreenDAO schema | 16 |
 
 2026-11-30 已离线组装并核验 Debug v172，包含追更汇总补存旧未读和作者追更分割线修复。固定输出 `app/build/outputs/apk/appRelease/debug/app-appRelease-debug.apk` 为 33,241,815 字节，SHA-256 为 `f10d4c53273f553cc3ae6a3952e8b744e00624b078ea86d9556d65d7f2587656`。APK 包名、版本、四种 ABI 和固定证书的 v1/v2 签名均核验通过。[当次记录](../说明.md#2026-11-30-构建-debug-v172)
 
@@ -102,7 +102,7 @@ Debug versionCode 来自 `applicationVariants` 中的 `output.versionCodeOverrid
 if ($LASTEXITCODE -ne 0) { throw '编译失败' }
 ```
 
-单元测试任务为 `:app:testAppReleaseDebugUnitTest`，可使用 `--tests` 限定相关类。更新策略优先纯 Java 测试；解析修改需运行样本，数据库修改需运行 schema 和迁移相关测试。旧 `:daogenerator:executeDaoGenerator` 使用 schema 6，生成前会删除 DAO 目录，而应用已为 schema 15；不能直接执行，确需生成时先核对迁移与全部定制并取得用户明确授权。
+单元测试任务为 `:app:testAppReleaseDebugUnitTest`，可使用 `--tests` 限定相关类。更新策略优先纯 Java 测试；解析修改需运行样本，数据库修改需运行 schema 和迁移相关测试。旧 `:daogenerator:executeDaoGenerator` 使用 schema 6，生成前会删除 DAO 目录，而应用已为 schema 16；不能直接执行，确需生成时先核对迁移与全部定制并取得用户明确授权。
 
 测试后汇总实际 XML：
 

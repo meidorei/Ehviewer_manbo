@@ -1,16 +1,10 @@
 package com.hippo.ehviewer.subscription;
 
 import com.alibaba.fastjson.JSON;
-import com.alibaba.fastjson.JSONArray;
 import com.alibaba.fastjson.JSONObject;
 import com.hippo.ehviewer.client.data.GalleryInfo;
 
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.List;
-import java.util.TreeSet;
-
-/** The small, version-independent gallery snapshot used by local update history. */
+/** The small, version-independent gallery snapshot used by current local updates. */
 final class LocalFollowUpdateCodec {
     private LocalFollowUpdateCodec() {}
 
@@ -59,23 +53,5 @@ final class LocalFollowUpdateCodec {
         gallery.thumbWidth = json.getIntValue("thumbWidth");
         gallery.thumbHeight = json.getIntValue("thumbHeight");
         return gallery;
-    }
-
-    static List<String> decodeTags(String snapshot) {
-        JSONArray array = JSON.parseArray(snapshot);
-        TreeSet<String> tags = new TreeSet<>();
-        if (array != null) {
-            for (Object item : array) {
-                if (item instanceof String) tags.add((String) item);
-            }
-        }
-        return Collections.unmodifiableList(new ArrayList<>(tags));
-    }
-
-    static String mergeTag(String snapshot, String rawTag) {
-        TreeSet<String> tags = new TreeSet<>(decodeTags(snapshot));
-        String tag = SubscriptionRepository.normalizeTagName(rawTag);
-        if (!tag.isEmpty()) tags.add(tag);
-        return JSON.toJSONString(tags);
     }
 }

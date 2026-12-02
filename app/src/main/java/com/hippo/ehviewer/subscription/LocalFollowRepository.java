@@ -27,14 +27,23 @@ public final class LocalFollowRepository {
     public static final String CHECKPOINT_FOLLOW_OPEN = "LOCAL_FOLLOW_OPEN";
     public static final String CHECKPOINT_BOOKMARK_OPEN = "BOOKMARK_OPEN";
     private static final String SHARED_OPEN_ACCOUNT = "shared";
+    static final String FOLLOW_BADGE_SQL =
+            "SELECT (SELECT COUNT(*) FROM LOCAL_UNREAD_GALLERY WHERE SOURCE_TYPE=? AND SOURCE_KEY=?)," +
+                    "(SELECT CHECKED_AT FROM LOCAL_UPDATE_STATE WHERE SOURCE_TYPE=? AND SOURCE_KEY=? AND QUERY_SIGNATURE=?)";
     static final String ARTIST_UNREAD_SNAPSHOT_SQL =
-            "SELECT state.COUNT,state.COUNT_STATE,unread.rowid,unread.GID " +
-                    "FROM (SELECT ? AS SOURCE_TYPE,? AS SOURCE_KEY,? AS QUERY_SIGNATURE) source " +
-                    "LEFT JOIN LOCAL_UPDATE_STATE state ON state.SOURCE_TYPE=source.SOURCE_TYPE " +
-                    "AND state.SOURCE_KEY=source.SOURCE_KEY " +
-                    "AND state.QUERY_SIGNATURE=source.QUERY_SIGNATURE " +
-                    "LEFT JOIN LOCAL_UNREAD_GALLERY unread ON unread.SOURCE_TYPE=source.SOURCE_TYPE " +
-                    "AND unread.SOURCE_KEY=source.SOURCE_KEY";
+            "SELECT rowid,GID FROM LOCAL_UNREAD_GALLERY WHERE SOURCE_TYPE=? AND SOURCE_KEY=?";
+    static final String RECOUNT_DOWNLOADED_ARTISTS_SQL =
+            "UPDATE LOCAL_UPDATE_STATE SET COUNT=(" +
+                    "SELECT COUNT(*) FROM LOCAL_UNREAD_GALLERY u " +
+                    "WHERE u.SOURCE_TYPE=LOCAL_UPDATE_STATE.SOURCE_TYPE " +
+                    "AND u.SOURCE_KEY=LOCAL_UPDATE_STATE.SOURCE_KEY AND u.GID<>?) " +
+                    "WHERE SOURCE_TYPE=? AND QUERY_SIGNATURE=? AND SOURCE_KEY IN (" +
+                    "SELECT SOURCE_KEY FROM LOCAL_UNREAD_GALLERY WHERE " +
+                    "SOURCE_TYPE=? AND SOURCE_KEY LIKE 'artist:%' AND GID=?)";
+    static final String DELETE_DOWNLOADED_ARTISTS_SQL =
+            "DELETE FROM LOCAL_UNREAD_GALLERY WHERE SOURCE_TYPE=? AND SOURCE_KEY LIKE 'artist:%' AND GID=?";
+    static final String CLEAR_ENTERED_BATCH_SQL =
+            "DELETE FROM LOCAL_UNREAD_GALLERY WHERE SOURCE_TYPE=? AND SOURCE_KEY=? AND rowid<=?";
     static final String READ_BOOKMARK_SYNC_BOUNDARY_SQL =
             "SELECT \"CURRENT_TIME\",CURRENT_GIDS FROM FEED_CHECKPOINT " +
                     "WHERE SOURCE_TYPE=? AND SOURCE_KEY=? AND QUERY_SIGNATURE=? " +
@@ -279,6 +288,13 @@ public final class LocalFollowRepository {
     }
 
     TagUpdateState readState(Database db, String sourceType, String sourceKey, String signature) {
+        if (SOURCE_FOLLOW.equals(sourceType)) {
+            try (Cursor cursor = db.rawQuery(FOLLOW_BADGE_SQL,
+                    new String[]{sourceType, sourceKey, sourceType, sourceKey, signature})) {
+                cursor.moveToFirst();
+                return new TagUpdateState(sourceKey, cursor.getInt(0), TagUpdateState.State.EXACT, cursor.getLong(1));
+            }
+        }
         try (Cursor cursor = db.rawQuery(
                 "SELECT COUNT,COUNT_STATE,CHECKED_AT FROM LOCAL_UPDATE_STATE " +
                         "WHERE SOURCE_TYPE=? AND SOURCE_KEY=? AND QUERY_SIGNATURE=?",
@@ -291,7 +307,24 @@ public final class LocalFollowRepository {
         }
     }
 
+    public boolean hasIncompleteFollowScan() {
+        try (Cursor cursor = EhDB.getDatabase().rawQuery(
+                "SELECT 1 FROM LOCAL_UPDATE_STATE WHERE SOURCE_TYPE=? AND COUNT_STATE='PARTIAL' LIMIT 1",
+                new String[]{SOURCE_FOLLOW})) {
+            return cursor.moveToFirst();
+        }
+    }
+
     public int countCapped(String sourceType) {
+        if (SOURCE_FOLLOW.equals(sourceType)) {
+            try (Cursor cursor = EhDB.getDatabase().rawQuery(
+                    "SELECT COUNT(*) FROM (SELECT SOURCE_KEY FROM LOCAL_UNREAD_GALLERY " +
+                            "WHERE SOURCE_TYPE=? GROUP BY SOURCE_KEY HAVING COUNT(*)>CAST(? AS INTEGER))",
+                    new String[]{sourceType, Integer.toString(TagUpdateState.DISPLAY_CAP)})) {
+                cursor.moveToFirst();
+                return cursor.getInt(0);
+            }
+        }
         try (Cursor cursor = EhDB.getDatabase().rawQuery(
                 "SELECT COUNT(*) FROM LOCAL_UPDATE_STATE WHERE SOURCE_TYPE=? " +
                         "AND COUNT_STATE='LOWER_BOUND'",
@@ -307,25 +340,25 @@ public final class LocalFollowRepository {
 
     void writeState(Database db, String sourceType, String sourceKey, String signature,
                     int count, TagUpdateState.State state, String error) {
-        writeStateAt(db, sourceType, sourceKey, signature, count, state, error,
+        writeStateAt(db, sourceType, sourceKey, signature, count, state.name(), error,
                 System.currentTimeMillis());
     }
 
     public void writeProvisionalState(String sourceType, String sourceKey, String signature,
                                       long addedAt) {
         writeStateAt(EhDB.getDatabase(), sourceType, sourceKey, signature,
-                0, TagUpdateState.State.EXACT, "",
+                0, TagUpdateState.State.EXACT.name(), "",
                 addedAt);
     }
 
     private void writeStateAt(Database db, String sourceType, String sourceKey, String signature,
-                              int count, TagUpdateState.State state, String error,
+                              int count, String state, String error,
                               long checkedAt) {
         db.execSQL(
                 "INSERT OR REPLACE INTO LOCAL_UPDATE_STATE " +
                         "(SOURCE_TYPE,SOURCE_KEY,QUERY_SIGNATURE,COUNT,COUNT_STATE,CHECKED_AT,ERROR) " +
                         "VALUES(?,?,?,?,?,?,?)",
-                new Object[]{sourceType, sourceKey, signature, count, state.name(),
+                new Object[]{sourceType, sourceKey, signature, count, state,
                         checkedAt, error == null ? "" : error});
     }
 
@@ -352,16 +385,9 @@ public final class LocalFollowRepository {
 
     /** Called inside the same transaction that saves the new home download. */
     public void clearArtistUnreadForDownload(Database db, long gid) {
-        String matchingArtists = "SOURCE_TYPE=? AND SOURCE_KEY LIKE 'artist:%' AND GID=?";
-        db.execSQL("UPDATE LOCAL_UPDATE_STATE SET COUNT=(" +
-                        "SELECT COUNT(*) FROM LOCAL_UNREAD_GALLERY u " +
-                        "WHERE u.SOURCE_TYPE=LOCAL_UPDATE_STATE.SOURCE_TYPE " +
-                        "AND u.SOURCE_KEY=LOCAL_UPDATE_STATE.SOURCE_KEY AND u.GID<>?) " +
-                        "WHERE SOURCE_TYPE=? AND QUERY_SIGNATURE=? AND SOURCE_KEY IN (" +
-                        "SELECT SOURCE_KEY FROM LOCAL_UNREAD_GALLERY WHERE " + matchingArtists + ")",
+        db.execSQL(RECOUNT_DOWNLOADED_ARTISTS_SQL,
                 new Object[]{gid, SOURCE_FOLLOW, FIXED_CHINESE_SIGNATURE, SOURCE_FOLLOW, gid});
-        db.execSQL("DELETE FROM LOCAL_UNREAD_GALLERY WHERE " + matchingArtists,
-                new Object[]{SOURCE_FOLLOW, gid});
+        db.execSQL(DELETE_DOWNLOADED_ARTISTS_SQL, new Object[]{SOURCE_FOLLOW, gid});
     }
 
     public long captureUnreadSnapshot(String sourceType, String sourceKey) {
@@ -376,22 +402,14 @@ public final class LocalFollowRepository {
     public ArtistUnreadSnapshot captureArtistUnread(String tag, boolean hadUpdateBadge) {
         long lastRowId = 0;
         Set<Long> gids = new LinkedHashSet<>();
-        int count = 0;
-        boolean lowerBound = false;
         try (Cursor cursor = EhDB.getDatabase().rawQuery(ARTIST_UNREAD_SNAPSHOT_SQL,
-                new String[]{SOURCE_FOLLOW, tag, FIXED_CHINESE_SIGNATURE})) {
-            if (cursor.moveToFirst()) {
-                count = cursor.getInt(0);
-                lowerBound = TagUpdateState.State.LOWER_BOUND.name().equals(cursor.getString(1));
-                do {
-                    if (!cursor.isNull(2)) {
-                        lastRowId = Math.max(lastRowId, cursor.getLong(2));
-                        gids.add(cursor.getLong(3));
-                    }
-                } while (cursor.moveToNext());
+                new String[]{SOURCE_FOLLOW, tag})) {
+            while (cursor.moveToNext()) {
+                lastRowId = Math.max(lastRowId, cursor.getLong(0));
+                gids.add(cursor.getLong(1));
             }
         }
-        return new ArtistUnreadSnapshot(lastRowId, gids, count, lowerBound, hadUpdateBadge);
+        return new ArtistUnreadSnapshot(lastRowId, gids, gids.size(), false, hadUpdateBadge);
     }
 
     public FeedBoundary readOpenBoundary(String sourceType, String sourceKey,
@@ -497,8 +515,7 @@ public final class LocalFollowRepository {
                     }
                 }
             } else {
-                db.execSQL("DELETE FROM LOCAL_UNREAD_GALLERY " +
-                                "WHERE SOURCE_TYPE=? AND SOURCE_KEY=? AND rowid<=?",
+                db.execSQL(CLEAR_ENTERED_BATCH_SQL,
                         new Object[]{sourceType, sourceKey, unreadSnapshotRowId});
             }
             int remaining = unreadCount(db, sourceType, sourceKey);
@@ -674,7 +691,7 @@ public final class LocalFollowRepository {
     /**
      * Commits an exact per-item fallback page while keeping its checkpoint aligned with the
      * shared global scan. A non-empty first page still has to prove the old item boundary; if it
-     * cannot, the result remains a safe 20+ lower bound. An empty successful response proves
+     * cannot, the scan records incomplete coverage. An empty successful response proves
      * that the query currently has no matching galleries.
      */
     public TagUpdateState commitSynchronizedPage(
@@ -735,7 +752,7 @@ public final class LocalFollowRepository {
         boolean capped = !baseline && (forceCapped || !reached);
         return commitDelta(sourceType, sourceKey, signature, checkpointKey,
                 newest, newGids, baseline, capped,
-                SOURCE_FOLLOW.equals(sourceType) && !baseline
+                SOURCE_FOLLOW.equals(sourceType)
                         ? matchingGalleries
                         : Collections.emptyList());
     }
@@ -763,10 +780,6 @@ public final class LocalFollowRepository {
         try {
             SubscriptionRepository.getInstance().advanceCheckpoint(db, checkpointKey, newest);
             long detectedAt = System.currentTimeMillis();
-            // Also recover metadata for existing unread matches when the scan finds no new GIDs.
-            // History retains every newly discovered gallery, independently of the 21-row cap.
-            LocalFollowUpdatesRepository.getInstance().recordNew(
-                    db, sourceKey, newGids, followGalleries, detectedAt);
             if (!baseline && newGids != null && !newGids.isEmpty()) {
                 // An open list clears by rowid. SQLite normally reuses the last deleted rowid.
                 // Start above legacy rows and keep the high-water mark even if every row is read.
@@ -793,28 +806,19 @@ public final class LocalFollowRepository {
                 db.execSQL("INSERT OR REPLACE INTO LOCAL_REFRESH_META(META_KEY,META_VALUE) " +
                         "VALUES('unread_last_rowid',?)", new Object[]{lastRowId});
             }
-            if (!baseline) {
-                if (UnreadRetentionPolicy.maxRows(sourceType)
-                        == UnreadRetentionPolicy.LOCAL_FOLLOW_LIMIT) {
-                    db.execSQL("DELETE FROM LOCAL_UNREAD_GALLERY WHERE SOURCE_TYPE=? AND SOURCE_KEY=? " +
-                                    "AND GID NOT IN (SELECT GID FROM LOCAL_UNREAD_GALLERY " +
-                                    "WHERE SOURCE_TYPE=? AND SOURCE_KEY=? " +
-                                    "ORDER BY DETECTED_AT DESC,GID DESC LIMIT 21)",
-                            new Object[]{sourceType, sourceKey, sourceType, sourceKey});
-                }
+            int count = unreadCount(db, sourceType, sourceKey);
+            if (SOURCE_FOLLOW.equals(sourceType)) {
+                LocalFollowUpdatesRepository.updateMetadata(db, followGalleries);
+                // PARTIAL describes the last scan's coverage, never the number of known GIDs.
+                writeStateAt(db, sourceType, sourceKey, signature, count,
+                        capped ? "PARTIAL" : "EXACT", "", detectedAt);
+            } else {
+                TagUpdateState current = readState(db, sourceType, sourceKey, signature);
+                capped = capped || current.state == TagUpdateState.State.LOWER_BOUND
+                        || count > TagUpdateState.DISPLAY_CAP;
+                writeState(db, sourceType, sourceKey, signature, baseline ? current.count : count,
+                        capped ? TagUpdateState.State.LOWER_BOUND : TagUpdateState.State.EXACT, "");
             }
-            int count = 0;
-            try (Cursor cursor = db.rawQuery(
-                    "SELECT COUNT(*) FROM LOCAL_UNREAD_GALLERY WHERE SOURCE_TYPE=? AND SOURCE_KEY=?",
-                    new String[]{sourceType, sourceKey})) {
-                if (cursor.moveToFirst()) count = cursor.getInt(0);
-            }
-            TagUpdateState current = readState(db, sourceType, sourceKey, signature);
-            capped = capped || current.state == TagUpdateState.State.LOWER_BOUND
-                    || count > TagUpdateState.DISPLAY_CAP;
-            writeState(db, sourceType, sourceKey, signature,
-                    baseline ? current.count : count,
-                    capped ? TagUpdateState.State.LOWER_BOUND : TagUpdateState.State.EXACT, "");
             db.execSQL("UPDATE LOCAL_FOLLOW_TAG SET LAST_CHECKED_AT=? WHERE TAG_NAME=?",
                     new Object[]{System.currentTimeMillis(), sourceKey});
             db.setTransactionSuccessful();
@@ -891,6 +895,11 @@ public final class LocalFollowRepository {
         try {
             db.execSQL("INSERT OR IGNORE INTO LOCAL_UPDATE_STATE(SOURCE_TYPE,SOURCE_KEY,QUERY_SIGNATURE) " +
                     "VALUES(?,?,?)", new Object[]{sourceType, sourceKey, signature});
+            if (success && SOURCE_FOLLOW.equals(sourceType)) {
+                db.execSQL("UPDATE LOCAL_UPDATE_STATE SET COUNT_STATE='EXACT' " +
+                                "WHERE SOURCE_TYPE=? AND SOURCE_KEY=? AND QUERY_SIGNATURE=?",
+                        new Object[]{sourceType, sourceKey, signature});
+            }
             db.execSQL("UPDATE LOCAL_UPDATE_STATE SET ERROR=?,CHECKED_AT=" +
                             "CASE WHEN ?=1 OR CHECKED_AT=0 THEN ? ELSE CHECKED_AT END " +
                             "WHERE SOURCE_TYPE=? AND SOURCE_KEY=? AND QUERY_SIGNATURE=?",

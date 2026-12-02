@@ -1164,8 +1164,8 @@
     <string name="local_update_last_full_attempt">上次完整检查：%1$s</string>
     <string name="local_update_method_global">全局中文扫描\n同时更新全部书签和追更，最多扫描 %1$d 页；未覆盖的追更逐标签补查，书签连续分页补查。</string>
     <string name="local_update_method_global_recommended">全局中文扫描（推荐）\n同时更新全部书签和追更，最多扫描 %1$d 页；未覆盖的追更逐标签补查，书签连续分页补查。</string>
-    <string name="local_update_method_tags">逐标签第一页\n适合间隔较久；第一页未找到旧边界时记为 20+。</string>
-    <string name="local_update_method_tags_recommended">逐标签第一页（推荐）\n适合间隔较久；第一页未找到旧边界时记为 20+。</string>
+    <string name="local_update_method_tags">逐标签第一页\n适合间隔较久；只统计已发现的更新。</string>
+    <string name="local_update_method_tags_recommended">逐标签第一页（推荐）\n适合间隔较久；只统计已发现的更新。</string>
     <string name="bookmark_update_history">待检查 %1$d 个书签\n%2$s</string>
     <string name="bookmark_update_method_global">全局中文扫描\n同时更新全部书签和追更，最多扫描 %1$d 页；未覆盖的追更逐标签补查，书签连续分页补查。</string>
     <string name="bookmark_update_method_global_recommended">全局中文扫描（推荐）\n同时更新全部书签和追更，最多扫描 %1$d 页；未覆盖的追更逐标签补查，书签连续分页补查。</string>
@@ -1224,10 +1224,11 @@
     <string name="bookmark_tag_marker_description">书签标签：%1$s</string>
     <string name="artist_follow_updates_incomplete">当前列表未显示全部更新，部分漫画可能在后续页或被过滤</string>
     <string name="local_follow_updates">追更更新</string>
-    <string name="local_follow_updates_all">全部</string>
-    <string name="local_follow_updates_unread">未读</string>
-    <string name="local_follow_updates_empty">暂无已保存的追更更新。如果追更栏有更新数字，请返回追更栏点刷新，选择「逐标签第一页」，补回扫描结果中仍能找到的未读漫画。</string>
-    <string name="local_follow_updates_no_unread">暂无未读更新，可切换“全部”查看已保存的记录。</string>
+    <string name="local_follow_updates_clear">清空</string>
+    <string name="local_follow_updates_clear_confirm">清空全部追更更新记录，并将所有追更标签的未读数归零？已下载的漫画会保留。</string>
+    <string name="local_follow_updates_clear_failed">清空追更更新失败，请重试。</string>
+    <string name="local_follow_updates_empty">暂无未读追更。</string>
+    <string name="local_follow_updates_incomplete">部分标签的扫描未覆盖到上次更新，当前只统计已发现的漫画。</string>
     <string name="local_follow_updates_load_failed">更新记录加载失败，请重试。</string>
     <string name="local_follow_updates_retry">重试</string>
     <string name="local_follow_updates_posted">发布：%1$s</string>

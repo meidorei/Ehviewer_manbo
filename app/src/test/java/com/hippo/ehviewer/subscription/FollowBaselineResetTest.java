@@ -95,7 +95,9 @@ public class FollowBaselineResetTest {
         FeedBoundary cursor = LocalGlobalCursorStore.oldest(Collections.singletonMap(TAG, checkpoint));
         assertTrue(GlobalScanPolicy.hasPassedCursor(cursor, page));
         assertEquals(101, LocalBaselineResetPolicy.newer(boundary(90, 1), cursor).time);
-        assertEquals(21, UnreadRetentionPolicy.maxRows(LocalFollowRepository.SOURCE_FOLLOW));
+        List<GalleryInfo> backlog = new ArrayList<>();
+        for (int i = 0; i < 60; i++) backlog.add(gallery(102, i + 1));
+        assertEquals(60, LocalFollowRepository.collectNewGids(checkpoint.current, backlog).size());
     }
 
     @Test public void failureAfterFirstMarkerRollsBackAndEndsTransaction() {

@@ -20,7 +20,7 @@ import com.hippo.ehviewer.reader.ReadingQueueSchema;
  * Master of DAO (schema version 6): knows all DAOs.
  */
 public class DaoMaster extends AbstractDaoMaster {
-    public static final int SCHEMA_VERSION = 15;
+    public static final int SCHEMA_VERSION = 16;
 
     /** Creates underlying database table using DAOs. */
     public static void createAllTables(Database db, boolean ifNotExists) {

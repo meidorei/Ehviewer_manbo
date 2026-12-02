@@ -197,6 +197,8 @@ public class EhDB {
                 GalleryTagsSchema.upgradeToV14(db);
             case 14: // 14 to 15, independent local follow update history
                 SubscriptionSchema.upgradeToV15(db);
+            case 15: // 15 to 16, live follow unread cards
+                SubscriptionSchema.upgradeToV16(db);
         }
     }
 

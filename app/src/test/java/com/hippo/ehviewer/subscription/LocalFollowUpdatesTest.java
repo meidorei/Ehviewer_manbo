@@ -3,7 +3,6 @@ package com.hippo.ehviewer.subscription;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
 import com.hippo.ehviewer.client.data.GalleryInfo;
@@ -13,7 +12,6 @@ import org.junit.Test;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
-import java.util.HashSet;
 import java.util.List;
 
 public class LocalFollowUpdatesTest {
@@ -61,14 +59,6 @@ public class LocalFollowUpdatesTest {
         assertFalse(restored.rated);
     }
 
-    @Test public void matchingTagsMergeWithoutDuplicatesInStableOrder() {
-        String snapshot = LocalFollowUpdateCodec.mergeTag("[]", "group:中文组");
-        snapshot = LocalFollowUpdateCodec.mergeTag(snapshot, " Artist:Example ");
-        snapshot = LocalFollowUpdateCodec.mergeTag(snapshot, "artist:example");
-        assertEquals(Arrays.asList("artist:example", "group:中文组"),
-                LocalFollowUpdateCodec.decodeTags(snapshot));
-    }
-
     @Test public void snapshotsUseExactScanDeltaIncludingNewGidInBoundarySecond() {
         GalleryInfo newer = gallery(80, 101);
         GalleryInfo sameSecondNew = gallery(61, 100);
@@ -76,41 +66,29 @@ public class LocalFollowUpdatesTest {
                 sameSecondNew, gallery(61, 100), gallery(10, 99));
         List<Long> delta = LocalFollowRepository.collectNewGids(
                 new FeedBoundary(100, Collections.singleton(60L)), input);
-        List<GalleryInfo> snapshots = LocalFollowUpdatesRepository.selectDiscoveredGalleries(
-                delta, Collections.emptySet(), input);
-        assertEquals(2, snapshots.size());
-        assertSame(newer, snapshots.get(0));
-        assertSame(sameSecondNew, snapshots.get(1));
+        assertEquals(Arrays.asList(80L, 61L), delta);
     }
 
-    @Test public void scanWithoutNewGidsCanRecoverOnlyMatchedUnreadGalleries() {
-        GalleryInfo unread = gallery(60, 100);
-        List<GalleryInfo> input = Arrays.asList(unread, gallery(60, 100), gallery(50, 99));
-        List<Long> delta = LocalFollowRepository.collectNewGids(
-                new FeedBoundary(100, Collections.singleton(60L)), input);
-        assertTrue(delta.isEmpty());
-        assertEquals(Collections.singletonList(unread),
-                LocalFollowUpdatesRepository.selectDiscoveredGalleries(
-                        delta, new HashSet<>(Arrays.asList(60L, 40L)), input));
+    @Test public void scanAfterClearRetainsCheckpointAndOnlyNewGalleriesEnterHistory() {
+        GalleryInfo previous = gallery(42, 100);
+        GalleryInfo added = gallery(43, 101);
+        FeedBoundary checkpoint = new FeedBoundary(100, Collections.singleton(42L));
+        List<GalleryInfo> page = Arrays.asList(added, previous);
+        List<Long> delta = LocalFollowRepository.collectNewGids(checkpoint, page);
+        assertEquals(Collections.singletonList(43L), delta);
     }
 
     @Test public void baselineNeverProducesHistory() {
         List<GalleryInfo> input = Collections.singletonList(gallery(42, 100));
-        assertTrue(LocalFollowUpdatesRepository.selectDiscoveredGalleries(
-                LocalFollowRepository.collectNewGids(FeedBoundary.EMPTY, input),
-                Collections.emptySet(), input).isEmpty());
+        assertTrue(LocalFollowRepository.collectNewGids(FeedBoundary.EMPTY, input).isEmpty());
     }
 
-    @Test public void historyReceivesAllNewGalleriesBeforeUnreadRetention() {
+    @Test public void scanIncludesEveryNewGidBeyondTwentyOne() {
         List<GalleryInfo> input = new ArrayList<>();
         for (long gid = 80; gid >= 30; gid--) input.add(gallery(gid, 100));
         List<Long> delta = LocalFollowRepository.collectNewGids(
                 new FeedBoundary(99, Collections.singleton(1L)), input);
-        assertEquals(51, LocalFollowUpdatesRepository.selectDiscoveredGalleries(
-                delta, Collections.emptySet(), input).size());
-        assertEquals(21, UnreadRetentionPolicy.maxRows(LocalFollowRepository.SOURCE_FOLLOW));
-        assertEquals(UnreadRetentionPolicy.UNLIMITED,
-                UnreadRetentionPolicy.maxRows(LocalFollowRepository.SOURCE_BOOKMARK));
+        assertEquals(51, delta.size());
     }
 
     private static GalleryInfo gallery(long gid, long posted) {
