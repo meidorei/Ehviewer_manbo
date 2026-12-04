@@ -8,7 +8,7 @@
 
 以 [app/build.gradle](../app/build.gradle)、[build.gradle](../build.gradle) 和 [Gradle Wrapper 配置](../gradle/wrapper/gradle-wrapper.properties) 为准。
 
-| 项目 | 2026-11-30 源码值 |
+| 项目 | 2026-12-04 源码值 |
 | --- | --- |
 | Gradle / Android Gradle Plugin | 9.5.0 / 9.3.1 |
 | Kotlin Android / Parcelize | 2.2.10 / 2.1.0 |
@@ -18,9 +18,11 @@
 | ABI | armeabi-v7a、arm64-v8a、x86、x86_64 |
 | namespace | `com.hippo.ehviewer` |
 | Debug applicationId | `com.ehviewer.manbo.debug` |
-| versionName / Debug versionCode | 172 / 172 |
+| versionName / Debug versionCode | 173 / 173 |
 | Release applicationId / versionCode | `com.ehviewer.manbo` / 112（仅配置参考） |
 | GreenDAO schema | 16 |
+
+2026-12-04 使用本机缓存离线组装了 Debug v173。固定输出 `app/build/outputs/apk/appRelease/debug/app-appRelease-debug.apk` 为 33,242,174 字节，SHA-256 为 `3a42c38aac0c3bec5ab132621a294a57945be3505169acf5e4b820b071593f67`。APK Manifest 与元数据均为 173 / 173，四种 ABI 和固定证书的 v1、v2 签名已核验。[当次记录](../说明.md#2026-12-04-发布-debug-v173)
 
 2026-11-30 已离线组装并核验 Debug v172，包含追更汇总补存旧未读和作者追更分割线修复。固定输出 `app/build/outputs/apk/appRelease/debug/app-appRelease-debug.apk` 为 33,241,815 字节，SHA-256 为 `f10d4c53273f553cc3ae6a3952e8b744e00624b078ea86d9556d65d7f2587656`。APK 包名、版本、四种 ABI 和固定证书的 v1/v2 签名均核验通过。[当次记录](../说明.md#2026-11-30-构建-debug-v172)
 
