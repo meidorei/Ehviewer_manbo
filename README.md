@@ -4,7 +4,7 @@
 
 基于 EhViewer_CN_SXJ 的 Android 客户端分支，在浏览、搜索、收藏和下载功能上，增加本地追更、书签未读、阅读边界、阅读队列和 JM 资料查询。
 
-[下载发布版本](https://github.com/meidorei/Ehviewer_CN_SXJ_manbo/releases) · [使用指南](docs/usage.md) · [开发与构建](docs/build.md) · [常见问题](docs/troubleshooting.md) · [全部文档](docs/README.md)
+[下载发布版本](https://github.com/meidorei/Ehviewer_manbo/releases) · [使用指南](docs/usage.md) · [开发与构建](docs/build.md) · [常见问题](docs/troubleshooting.md) · [全部文档](docs/README.md)
 
 ## 主要功能
 
@@ -27,15 +27,17 @@
 
 ## 当前版本
 
-以下为 2026-11-30 核对的本机源码配置。
+以下为 2026-12-04 核对的本机源码配置。
 
 | 项目 | 当前值 |
 | --- | --- |
 | Android 最低版本 | Android 6.0（API 23） |
 | 本机维护变体 | `appReleaseDebug` |
 | Debug applicationId | `com.ehviewer.manbo.debug` |
-| versionName / Debug versionCode | `172 / 172` |
+| versionName / Debug versionCode | `173 / 173` |
 | 数据库 schema | `16` |
+
+Debug v173 的追更栏和追更更新页共用未读记录，合著漫画按来源清除未读。APK 固定输出为 `app/build/outputs/apk/appRelease/debug/app-appRelease-debug.apk`。[当次变更记录](说明.md#2026-12-04-发布-debug-v173)
 
 Debug v172 包含追更汇总补存旧未读和作者追更分割线修复。APK 固定输出为 `app/build/outputs/apk/appRelease/debug/app-appRelease-debug.apk`。[当次变更记录](说明.md#2026-11-30-构建-debug-v172)
 

@@ -161,7 +161,7 @@ LOCATION 地点标签可用完整 `location:` 表达式添加追更或书签，�
 
 “设置 → EH → 身份 Cookie”提供 IGNEOUS 手动刷新。刷新会先删除旧 IGNEOUS，再尝试获取新值，网络或代理问题仍可能导致失败。
 
-“设置 → 更新与支持 → 检查更新”检查应用版本，与书签更新和 IGNEOUS 刷新是三个独立操作。
+“设置 → 更新与支持 → 检查更新”检查应用版本，与书签更新和 IGNEOUS 刷新是三个独立操作。点“最新版本”可打开项目发布页，下载 APK。[GitHub Releases](https://github.com/meidorei/Ehviewer_manbo/releases)
 
 
 ## 恢复下载列表
