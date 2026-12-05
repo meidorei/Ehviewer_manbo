@@ -71,6 +71,26 @@ public final class LocalFollowRepository {
         return Collections.unmodifiableList(result);
     }
 
+    // A queue ID survives completion and changes on re-enrollment. Resetting the
+    // queue is exclusive with scans; older tags without a queue use generation zero.
+    private static final String FOLLOW_GENERATIONS_SQL =
+            "SELECT f.TAG_NAME,COALESCE(q._id,0) FROM LOCAL_FOLLOW_TAG f " +
+                    "LEFT JOIN LOCAL_BASELINE_QUEUE q ON q.SOURCE_TYPE='LOCAL_FOLLOW' AND q.SOURCE_KEY=f.TAG_NAME";
+
+    Map<String, Long> followGenerations() {
+        Map<String, Long> result = new LinkedHashMap<>();
+        try (Cursor c = EhDB.getDatabase().rawQuery(FOLLOW_GENERATIONS_SQL + " ORDER BY f.TAG_NAME", null)) {
+            while (c.moveToNext()) result.put(c.getString(0), c.getLong(1));
+        }
+        return result;
+    }
+
+    private boolean currentEnrollment(Database db, String tag, Long expected) {
+        try (Cursor c = db.rawQuery(FOLLOW_GENERATIONS_SQL + " WHERE f.TAG_NAME=?", new String[]{tag})) {
+            return c.moveToFirst() && (expected == null || c.getLong(1) == expected);
+        }
+    }
+
     public Set<String> getSet() {
         return Collections.unmodifiableSet(new LinkedHashSet<>(getAll()));
     }
@@ -212,6 +232,7 @@ public final class LocalFollowRepository {
                                 "WHERE SOURCE_TYPE=? AND SOURCE_KEY=?",
                         new Object[]{SOURCE_FOLLOW, tag});
             }
+            db.execSQL("DELETE FROM LOCAL_FOLLOW_SCAN_GAP");
             db.execSQL("DELETE FROM LOCAL_BASELINE_QUEUE WHERE SOURCE_TYPE=?",
                     new Object[]{SOURCE_FOLLOW});
             db.execSQL("DELETE FROM LOCAL_GLOBAL_CURSOR WHERE JOB_TYPE=?",
@@ -309,10 +330,23 @@ public final class LocalFollowRepository {
 
     public boolean hasIncompleteFollowScan() {
         try (Cursor cursor = EhDB.getDatabase().rawQuery(
-                "SELECT 1 FROM LOCAL_UPDATE_STATE WHERE SOURCE_TYPE=? AND COUNT_STATE='PARTIAL' LIMIT 1",
-                new String[]{SOURCE_FOLLOW})) {
+                "SELECT 1 FROM LOCAL_FOLLOW_SCAN_GAP LIMIT 1", null)) {
             return cursor.moveToFirst();
         }
+    }
+
+    boolean hasFollowGap(CheckpointKey key) {
+        try (Cursor c = EhDB.getDatabase().rawQuery(
+                "SELECT 1 FROM LOCAL_FOLLOW_SCAN_GAP WHERE ACCOUNT_KEY=? AND TAG_NAME=?",
+                new String[]{key.accountKey, key.sourceKey})) {
+            return c.moveToFirst();
+        }
+    }
+
+    private static void setFollowGap(Database db, CheckpointKey key, boolean incomplete) {
+        String sql = incomplete ? "INSERT OR IGNORE INTO LOCAL_FOLLOW_SCAN_GAP(ACCOUNT_KEY,TAG_NAME) VALUES(?,?)"
+                : "DELETE FROM LOCAL_FOLLOW_SCAN_GAP WHERE ACCOUNT_KEY=? AND TAG_NAME=?";
+        db.execSQL(sql, new Object[]{key.accountKey, key.sourceKey});
     }
 
     public int countCapped(String sourceType) {
@@ -327,8 +361,8 @@ public final class LocalFollowRepository {
         }
         try (Cursor cursor = EhDB.getDatabase().rawQuery(
                 "SELECT COUNT(*) FROM LOCAL_UPDATE_STATE WHERE SOURCE_TYPE=? " +
-                        "AND COUNT_STATE='LOWER_BOUND'",
-                new String[]{sourceType})) {
+                        "AND (COUNT_STATE='LOWER_BOUND' OR COUNT>CAST(? AS INTEGER))",
+                new String[]{sourceType, Integer.toString(TagUpdateState.DISPLAY_CAP)})) {
             return cursor.moveToFirst() ? cursor.getInt(0) : 0;
         }
     }
@@ -374,13 +408,18 @@ public final class LocalFollowRepository {
                             "AND DETECTED_AT<=?",
                     new Object[]{sourceType, sourceKey, snapshotAt});
             int remaining = unreadCount(db, sourceType, sourceKey);
-            db.execSQL("UPDATE LOCAL_UPDATE_STATE SET COUNT=?,COUNT_STATE='EXACT',ERROR='',CHECKED_AT=? " +
-                            "WHERE SOURCE_TYPE=? AND SOURCE_KEY=?",
-                    new Object[]{remaining, System.currentTimeMillis(), sourceType, sourceKey});
+            updateOpenedCount(db, sourceType, sourceKey, remaining);
             db.setTransactionSuccessful();
         } finally {
             db.endTransaction();
         }
+    }
+
+    private static void updateOpenedCount(Database db, String sourceType, String sourceKey, int count) {
+        db.execSQL("UPDATE LOCAL_UPDATE_STATE SET COUNT=?,COUNT_STATE=" +
+                        "CASE WHEN SOURCE_TYPE='LOCAL_FOLLOW' THEN COUNT_STATE ELSE 'EXACT' END " +
+                        "WHERE SOURCE_TYPE=? AND SOURCE_KEY=?",
+                new Object[]{count, sourceType, sourceKey});
     }
 
     /** Called inside the same transaction that saves the new home download. */
@@ -459,6 +498,7 @@ public final class LocalFollowRepository {
                 ? CHECKPOINT_FOLLOW_OPEN : CHECKPOINT_BOOKMARK_OPEN;
         db.beginTransaction();
         try {
+            if (SOURCE_FOLLOW.equals(sourceType) && !currentEnrollment(db, sourceKey, null)) return;
             if (hasPageTop) {
                 if (SOURCE_FOLLOW.equals(sourceType)) {
                     advanceFollowOpenBoundary(db, sourceKey, signature, pageTop);
@@ -519,9 +559,7 @@ public final class LocalFollowRepository {
                         new Object[]{sourceType, sourceKey, unreadSnapshotRowId});
             }
             int remaining = unreadCount(db, sourceType, sourceKey);
-            db.execSQL("UPDATE LOCAL_UPDATE_STATE SET COUNT=?,COUNT_STATE='EXACT',ERROR='',CHECKED_AT=? " +
-                            "WHERE SOURCE_TYPE=? AND SOURCE_KEY=?",
-                    new Object[]{remaining, System.currentTimeMillis(), sourceType, sourceKey});
+            updateOpenedCount(db, sourceType, sourceKey, remaining);
             db.setTransactionSuccessful();
         } finally {
             db.endTransaction();
@@ -667,8 +705,7 @@ public final class LocalFollowRepository {
     }
 
     /**
-     * Commits one newest-first page atomically. Missing boundaries become a capped 20+ result,
-     * while a first source visit only establishes a zero baseline.
+     * Commits discovered rows atomically. An uncovered follow keeps its old scan boundary.
      */
     public TagUpdateState commitPage(String sourceType, String sourceKey, String signature,
                                      CheckpointKey checkpointKey, List<GalleryInfo> galleries,
@@ -778,7 +815,14 @@ public final class LocalFollowRepository {
         DatabaseStatement insert = null;
         db.beginTransaction();
         try {
-            SubscriptionRepository.getInstance().advanceCheckpoint(db, checkpointKey, newest);
+            boolean follow = SOURCE_FOLLOW.equals(sourceType);
+            if (follow && !currentEnrollment(db, sourceKey, checkpointKey.followGeneration)) {
+                return readState(db, sourceType, sourceKey, signature);
+            }
+            if (follow) setFollowGap(db, checkpointKey, capped);
+            if (!follow || !capped) {
+                SubscriptionRepository.getInstance().advanceCheckpoint(db, checkpointKey, newest);
+            }
             long detectedAt = System.currentTimeMillis();
             if (!baseline && newGids != null && !newGids.isEmpty()) {
                 // An open list clears by rowid. SQLite normally reuses the last deleted rowid.
@@ -807,20 +851,20 @@ public final class LocalFollowRepository {
                         "VALUES('unread_last_rowid',?)", new Object[]{lastRowId});
             }
             int count = unreadCount(db, sourceType, sourceKey);
-            if (SOURCE_FOLLOW.equals(sourceType)) {
+            if (follow) {
                 LocalFollowUpdatesRepository.updateMetadata(db, followGalleries);
                 // PARTIAL describes the last scan's coverage, never the number of known GIDs.
                 writeStateAt(db, sourceType, sourceKey, signature, count,
                         capped ? "PARTIAL" : "EXACT", "", detectedAt);
             } else {
-                TagUpdateState current = readState(db, sourceType, sourceKey, signature);
-                capped = capped || current.state == TagUpdateState.State.LOWER_BOUND
-                        || count > TagUpdateState.DISPLAY_CAP;
-                writeState(db, sourceType, sourceKey, signature, baseline ? current.count : count,
+                BookmarkUpdateRow previous = readBookmarkUpdateRow(db, sourceKey);
+                capped |= previous != null && signature.equals(previous.signature)
+                        && previous.state == TagUpdateState.State.LOWER_BOUND;
+                writeState(db, sourceType, sourceKey, signature, count,
                         capped ? TagUpdateState.State.LOWER_BOUND : TagUpdateState.State.EXACT, "");
             }
-            db.execSQL("UPDATE LOCAL_FOLLOW_TAG SET LAST_CHECKED_AT=? WHERE TAG_NAME=?",
-                    new Object[]{System.currentTimeMillis(), sourceKey});
+            if (follow) db.execSQL("UPDATE LOCAL_FOLLOW_TAG SET LAST_CHECKED_AT=? WHERE TAG_NAME=?",
+                    new Object[]{detectedAt, sourceKey});
             db.setTransactionSuccessful();
         } finally {
             try {
@@ -857,9 +901,10 @@ public final class LocalFollowRepository {
         Database db = EhDB.getDatabase();
         db.beginTransaction();
         try {
+            if (SOURCE_FOLLOW.equals(sourceType) && !currentEnrollment(db, sourceKey, checkpointKey.followGeneration)) return;
             SubscriptionRepository.getInstance().establishCheckpoint(db, checkpointKey, boundary);
             TagUpdateState current = readState(db, sourceType, sourceKey, signature);
-            if (current.checkedAt == 0) {
+            if (current.checkedAt == 0 && !boundary.gids.isEmpty()) {
                 writeState(db, sourceType, sourceKey, signature, 0,
                         TagUpdateState.State.EXACT, "");
             }
@@ -880,28 +925,63 @@ public final class LocalFollowRepository {
         }
     }
 
+    void ensureScanStart(String sourceType, String sourceKey, String signature, CheckpointKey key) {
+        if (!SubscriptionRepository.getInstance().readCheckpoint(key).current.isEmpty()) return;
+        Database db = EhDB.getDatabase();
+        long start;
+        if (SOURCE_FOLLOW.equals(sourceType)) {
+            // The new site can contain galleries that earlier checks on the other site never saw.
+            try (Cursor c = db.rawQuery("SELECT ADDED_AT FROM LOCAL_FOLLOW_TAG WHERE TAG_NAME=?", new String[]{sourceKey})) {
+                if (!c.moveToFirst()) return;
+                start = c.getLong(0);
+            }
+        } else {
+            try (Cursor c = db.rawQuery("SELECT COALESCE((SELECT MAX(UPDATED_AT) FROM FEED_CHECKPOINT WHERE " +
+                            "SOURCE_TYPE='BOOKMARK_SYNC' AND SOURCE_KEY=? AND QUERY_SIGNATURE=?)," +
+                            "(SELECT ADDED_AT FROM LOCAL_BASELINE_QUEUE WHERE SOURCE_TYPE=? AND SOURCE_KEY=? AND QUERY_SIGNATURE=?),0)",
+                    new String[]{sourceKey, signature, sourceType, sourceKey, signature})) {
+                c.moveToFirst();
+                start = c.getLong(0);
+            }
+        }
+        if (start > 0) ensureProvisionalCheckpoint(sourceType, sourceKey, signature, key, start);
+    }
+
+    void finishEmptyFollow(CheckpointKey key) {
+        updateCheckStatus(SOURCE_FOLLOW, key.sourceKey, key.querySignature, "", true, key);
+    }
+
+    void markFollowError(CheckpointKey key, String error) {
+        updateCheckStatus(SOURCE_FOLLOW, key.sourceKey, key.querySignature, error, false, key);
+    }
+
     public void markError(String sourceType, String sourceKey, String signature, String error) {
-        updateCheckStatus(sourceType, sourceKey, signature, error, false);
+        updateCheckStatus(sourceType, sourceKey, signature, error, false, null);
     }
 
     public void markCheckedWithoutChanges(String sourceType, String sourceKey, String signature) {
-        updateCheckStatus(sourceType, sourceKey, signature, "", true);
+        updateCheckStatus(sourceType, sourceKey, signature, "", true, null);
     }
 
     private void updateCheckStatus(String sourceType, String sourceKey, String signature,
-                                   String error, boolean success) {
+                                   String error, boolean success, CheckpointKey key) {
         Database db = EhDB.getDatabase();
         db.beginTransaction();
         try {
+            if (SOURCE_FOLLOW.equals(sourceType) && !currentEnrollment(db, sourceKey,
+                    key == null ? null : key.followGeneration)) return;
             db.execSQL("INSERT OR IGNORE INTO LOCAL_UPDATE_STATE(SOURCE_TYPE,SOURCE_KEY,QUERY_SIGNATURE) " +
                     "VALUES(?,?,?)", new Object[]{sourceType, sourceKey, signature});
             if (success && SOURCE_FOLLOW.equals(sourceType)) {
+                if (key != null) setFollowGap(db, key, false);
+                db.execSQL("UPDATE LOCAL_FOLLOW_TAG SET LAST_CHECKED_AT=? WHERE TAG_NAME=?",
+                        new Object[]{System.currentTimeMillis(), sourceKey});
                 db.execSQL("UPDATE LOCAL_UPDATE_STATE SET COUNT_STATE='EXACT' " +
                                 "WHERE SOURCE_TYPE=? AND SOURCE_KEY=? AND QUERY_SIGNATURE=?",
                         new Object[]{sourceType, sourceKey, signature});
             }
             db.execSQL("UPDATE LOCAL_UPDATE_STATE SET ERROR=?,CHECKED_AT=" +
-                            "CASE WHEN ?=1 OR CHECKED_AT=0 THEN ? ELSE CHECKED_AT END " +
+                            "CASE WHEN ?=1 THEN ? ELSE CHECKED_AT END " +
                             "WHERE SOURCE_TYPE=? AND SOURCE_KEY=? AND QUERY_SIGNATURE=?",
                     new Object[]{error == null ? "" : error, success ? 1 : 0,
                             System.currentTimeMillis(), sourceType, sourceKey, signature});

@@ -199,6 +199,8 @@ public class EhDB {
                 SubscriptionSchema.upgradeToV15(db);
             case 15: // 15 to 16, live follow unread cards
                 SubscriptionSchema.upgradeToV16(db);
+            case 16: // 16 to 17, per-site coverage and device-wide follow read receipts
+                SubscriptionSchema.upgradeToV17(db);
         }
     }
 

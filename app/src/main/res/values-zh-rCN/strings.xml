@@ -1164,8 +1164,8 @@
     <string name="local_update_last_full_attempt">上次完整检查：%1$s</string>
     <string name="local_update_method_global">全局中文扫描\n同时更新全部书签和追更，最多扫描 %1$d 页；未覆盖的追更逐标签补查，书签连续分页补查。</string>
     <string name="local_update_method_global_recommended">全局中文扫描（推荐）\n同时更新全部书签和追更，最多扫描 %1$d 页；未覆盖的追更逐标签补查，书签连续分页补查。</string>
-    <string name="local_update_method_tags">逐标签第一页\n适合间隔较久；只统计已发现的更新。</string>
-    <string name="local_update_method_tags_recommended">逐标签第一页（推荐）\n适合间隔较久；只统计已发现的更新。</string>
+    <string name="local_update_method_tags">逐标签检查\n先读第一页。上次未覆盖旧边界的标签会继续翻页补齐。</string>
+    <string name="local_update_method_tags_recommended">逐标签检查（推荐）\n先读第一页。上次未覆盖旧边界的标签会继续翻页补齐。</string>
     <string name="bookmark_update_history">待检查 %1$d 个书签\n%2$s</string>
     <string name="bookmark_update_method_global">全局中文扫描\n同时更新全部书签和追更，最多扫描 %1$d 页；未覆盖的追更逐标签补查，书签连续分页补查。</string>
     <string name="bookmark_update_method_global_recommended">全局中文扫描（推荐）\n同时更新全部书签和追更，最多扫描 %1$d 页；未覆盖的追更逐标签补查，书签连续分页补查。</string>

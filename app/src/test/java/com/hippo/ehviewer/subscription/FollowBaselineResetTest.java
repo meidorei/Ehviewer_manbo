@@ -76,7 +76,8 @@ public class FollowBaselineResetTest {
         assertEquals(90, stored.current.time);
         assertEquals(101, repository.readCheckpoint(fixture.db, sync).current.time);
         repository.establishCheckpoint(fixture.db, sync, boundary(80, 4));
-        assertEquals(80, repository.readStoredCheckpoint(fixture.db, sync).current.time);
+        assertEquals(90, repository.readStoredCheckpoint(fixture.db, sync).current.time);
+        assertEquals(Collections.singleton(3L), repository.readStoredCheckpoint(fixture.db, sync).current.gids);
         assertEquals(30, repository.readStoredCheckpoint(fixture.db, sync).previous.time);
         assertEquals(101, repository.readCheckpoint(fixture.db, sync).current.time);
         repository.advanceCheckpoint(fixture.db, sync, boundary(110, 5));
@@ -147,7 +148,7 @@ public class FollowBaselineResetTest {
         Fixture fixture = fixture();
         fixture.tags.addAll(Arrays.asList("group:kept", "other:new", "parody:exact"));
         assertEquals(4, local.resetFollowBaselines(fixture.db, 100_000));
-        assertEquals(22, fixture.writes.size());
+        assertEquals(23, fixture.writes.size());
         Map<String, Object> trace = new LinkedHashMap<>();
         Field field = SubscriptionSchema.class.getDeclaredField("SQL");
         field.setAccessible(true);

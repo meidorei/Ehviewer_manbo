@@ -40,6 +40,27 @@ public final class SubscriptionSchema {
                     "WHERE u.SOURCE_TYPE='LOCAL_FOLLOW' AND u.SOURCE_KEY=LOCAL_UPDATE_STATE.SOURCE_KEY),COUNT_STATE='EXACT' " +
                     "WHERE SOURCE_TYPE='LOCAL_FOLLOW'";
 
+    private static final String CREATE_FOLLOW_READ =
+            "CREATE TABLE IF NOT EXISTS LOCAL_FOLLOW_READ (TAG_NAME TEXT NOT NULL,GID INTEGER NOT NULL," +
+                    "PRIMARY KEY(TAG_NAME,GID)) WITHOUT ROWID";
+    private static final String CREATE_FOLLOW_GAP =
+            "CREATE TABLE IF NOT EXISTS LOCAL_FOLLOW_SCAN_GAP (ACCOUNT_KEY TEXT NOT NULL,TAG_NAME TEXT NOT NULL," +
+                    "PRIMARY KEY(ACCOUNT_KEY,TAG_NAME)) WITHOUT ROWID";
+    private static final String REMEMBER_FOLLOW_READ =
+            "CREATE TRIGGER IF NOT EXISTS LOCAL_FOLLOW_REMEMBER_READ AFTER DELETE ON LOCAL_UNREAD_GALLERY " +
+                    "WHEN OLD.SOURCE_TYPE='LOCAL_FOLLOW' AND EXISTS " +
+                    "(SELECT 1 FROM LOCAL_FOLLOW_TAG WHERE TAG_NAME=OLD.SOURCE_KEY) BEGIN " +
+                    "INSERT OR IGNORE INTO LOCAL_FOLLOW_READ VALUES(OLD.SOURCE_KEY,OLD.GID); END";
+    private static final String SKIP_READ_FOLLOW =
+            "CREATE TRIGGER IF NOT EXISTS LOCAL_FOLLOW_SKIP_READ BEFORE INSERT ON LOCAL_UNREAD_GALLERY " +
+                    "WHEN NEW.SOURCE_TYPE='LOCAL_FOLLOW' AND EXISTS " +
+                    "(SELECT 1 FROM LOCAL_FOLLOW_READ WHERE TAG_NAME=NEW.SOURCE_KEY AND GID=NEW.GID) " +
+                    "BEGIN SELECT RAISE(IGNORE); END";
+    private static final String REMOVE_FOLLOW_TRACKING =
+            "CREATE TRIGGER IF NOT EXISTS LOCAL_FOLLOW_FORGET AFTER DELETE ON LOCAL_FOLLOW_TAG BEGIN " +
+                    "DELETE FROM LOCAL_FOLLOW_READ WHERE TAG_NAME=OLD.TAG_NAME; " +
+                    "DELETE FROM LOCAL_FOLLOW_SCAN_GAP WHERE TAG_NAME=OLD.TAG_NAME; END";
+
     private static final String[] SQL = {
             CREATE_FOLLOW_UPDATES_TABLE,
             CREATE_FOLLOW_UPDATES_INDEX,
@@ -137,10 +158,16 @@ public final class SubscriptionSchema {
                     "UNIQUE(\"SOURCE_TYPE\",\"SOURCE_KEY\"))",
             "CREATE INDEX IF NOT EXISTS \"IDX_LOCAL_BASELINE_PENDING\" ON " +
                     "\"LOCAL_BASELINE_QUEUE\" (\"STATUS\",\"_id\")",
-            FOLLOW_GID_INDEX, FOLLOW_INSERT_TRIGGER, FOLLOW_DELETE_TRIGGER
+            FOLLOW_GID_INDEX, FOLLOW_INSERT_TRIGGER, FOLLOW_DELETE_TRIGGER,
+            CREATE_FOLLOW_READ, CREATE_FOLLOW_GAP, REMEMBER_FOLLOW_READ, SKIP_READ_FOLLOW, REMOVE_FOLLOW_TRACKING
     };
 
     private static final String[] DROP_SQL = {
+            "DROP TRIGGER IF EXISTS LOCAL_FOLLOW_FORGET",
+            "DROP TRIGGER IF EXISTS LOCAL_FOLLOW_REMEMBER_READ",
+            "DROP TRIGGER IF EXISTS LOCAL_FOLLOW_SKIP_READ",
+            "DROP TABLE IF EXISTS LOCAL_FOLLOW_READ",
+            "DROP TABLE IF EXISTS LOCAL_FOLLOW_SCAN_GAP",
             "DROP TABLE IF EXISTS LOCAL_FOLLOW_UPDATES",
             "DROP TABLE IF EXISTS \"LOCAL_BASELINE_QUEUE\"",
             "DROP TABLE IF EXISTS \"LOCAL_REFRESH_META\"",
@@ -196,6 +223,57 @@ public final class SubscriptionSchema {
             db.execSQL(RECOUNT_FOLLOWS);
             db.execSQL(FOLLOW_INSERT_TRIGGER);
             db.execSQL(FOLLOW_DELETE_TRIGGER);
+            db.setTransactionSuccessful();
+        } finally {
+            db.endTransaction();
+        }
+    }
+
+    public static void upgradeToV17(SQLiteDatabase db) {
+        upgradeToV17(new org.greenrobot.greendao.database.StandardDatabase(db));
+    }
+
+    static void upgradeToV17(Database db) {
+        db.beginTransaction();
+        try {
+            db.execSQL(CREATE_FOLLOW_READ);
+            db.execSQL(CREATE_FOLLOW_GAP);
+            db.execSQL(REMEMBER_FOLLOW_READ);
+            db.execSQL(SKIP_READ_FOLLOW);
+            db.execSQL(REMOVE_FOLLOW_TRACKING);
+            // A removed tag could previously be recreated by a scan that was in flight.
+            String orphan = " AND SOURCE_KEY NOT IN (SELECT TAG_NAME FROM LOCAL_FOLLOW_TAG)";
+            db.execSQL("DELETE FROM LOCAL_UNREAD_GALLERY WHERE SOURCE_TYPE='LOCAL_FOLLOW'" + orphan);
+            db.execSQL("DELETE FROM LOCAL_UPDATE_STATE WHERE SOURCE_TYPE='LOCAL_FOLLOW'" + orphan);
+            db.execSQL("DELETE FROM FEED_CHECKPOINT WHERE SOURCE_TYPE LIKE 'LOCAL_FOLLOW%'" + orphan);
+
+            // v16 saved PARTIAL globally and advanced the last writer's checkpoint.
+            db.execSQL("INSERT OR IGNORE INTO LOCAL_FOLLOW_SCAN_GAP " +
+                    "SELECT f.ACCOUNT_KEY,f.SOURCE_KEY FROM FEED_CHECKPOINT f JOIN LOCAL_UPDATE_STATE s " +
+                    "ON s.SOURCE_TYPE='LOCAL_FOLLOW' AND s.SOURCE_KEY=f.SOURCE_KEY " +
+                    "AND s.QUERY_SIGNATURE=f.QUERY_SIGNATURE AND s.COUNT_STATE='PARTIAL' " +
+                    "WHERE f.SOURCE_TYPE='LOCAL_FOLLOW_SYNC' AND f._id=(SELECT p._id FROM FEED_CHECKPOINT p " +
+                    "WHERE p.SOURCE_TYPE=f.SOURCE_TYPE AND p.SOURCE_KEY=f.SOURCE_KEY AND " +
+                    "p.QUERY_SIGNATURE=f.QUERY_SIGNATURE ORDER BY p.UPDATED_AT DESC,p._id DESC LIMIT 1)");
+            String usablePrevious = "PREVIOUS_TIME>0 AND PREVIOUS_TIME<=\"CURRENT_TIME\"";
+            db.execSQL("UPDATE FEED_CHECKPOINT SET \"CURRENT_TIME\"=CASE WHEN " + usablePrevious +
+                    " THEN PREVIOUS_TIME ELSE MIN(\"CURRENT_TIME\",(SELECT ADDED_AT/1000+1 FROM LOCAL_FOLLOW_TAG " +
+                    "WHERE TAG_NAME=SOURCE_KEY)) END,CURRENT_GIDS=CASE WHEN " + usablePrevious +
+                    " THEN PREVIOUS_GIDS ELSE '' END WHERE SOURCE_TYPE='LOCAL_FOLLOW_SYNC' AND EXISTS " +
+                    "(SELECT 1 FROM LOCAL_FOLLOW_SCAN_GAP g WHERE g.TAG_NAME=SOURCE_KEY " +
+                    "AND g.ACCOUNT_KEY=FEED_CHECKPOINT.ACCOUNT_KEY)");
+            // The Chinese feed cannot establish coverage for another language. Recover from
+            // enrollment when that legacy checkpoint has no trustworthy query-specific frontier.
+            db.execSQL("UPDATE FEED_CHECKPOINT SET \"CURRENT_TIME\"=(SELECT ADDED_AT/1000+1 FROM LOCAL_FOLLOW_TAG " +
+                    "WHERE TAG_NAME=SOURCE_KEY),CURRENT_GIDS='',PREVIOUS_TIME=0,PREVIOUS_GIDS='' " +
+                    "WHERE SOURCE_TYPE='LOCAL_FOLLOW_SYNC' AND SOURCE_KEY LIKE 'language:%' " +
+                    "AND SOURCE_KEY<>'language:chinese'");
+            // COUNT held the raw relationship count even when v16 persisted the display cap.
+            db.execSQL("UPDATE LOCAL_UPDATE_STATE SET COUNT_STATE='EXACT' WHERE SOURCE_TYPE='QUICK_SEARCH' " +
+                    "AND COUNT_STATE='LOWER_BOUND' AND COUNT=(SELECT COUNT(*) FROM LOCAL_UNREAD_GALLERY u " +
+                    "WHERE u.SOURCE_TYPE=LOCAL_UPDATE_STATE.SOURCE_TYPE AND u.SOURCE_KEY=LOCAL_UPDATE_STATE.SOURCE_KEY) " +
+                    "AND EXISTS (SELECT 1 FROM FEED_CHECKPOINT f WHERE f.SOURCE_TYPE='BOOKMARK_SYNC' " +
+                    "AND f.SOURCE_KEY=LOCAL_UPDATE_STATE.SOURCE_KEY AND f.QUERY_SIGNATURE=LOCAL_UPDATE_STATE.QUERY_SIGNATURE)");
             db.setTransactionSuccessful();
         } finally {
             db.endTransaction();

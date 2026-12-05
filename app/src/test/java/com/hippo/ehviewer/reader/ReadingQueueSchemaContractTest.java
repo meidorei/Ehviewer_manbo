@@ -9,7 +9,7 @@ import org.junit.Test;
 public class ReadingQueueSchemaContractTest {
     @Test
     public void schemaVersionAndTableNameAreStable() {
-        assertEquals(16, DaoMaster.SCHEMA_VERSION);
+        assertEquals(17, DaoMaster.SCHEMA_VERSION);
         assertEquals("READING_QUEUE", ReadingQueueSchema.TABLE);
         assertEquals("CURRENT_PAGE", ReadingQueueSchema.COLUMN_CURRENT_PAGE);
         assertEquals("TOTAL_PAGES", ReadingQueueSchema.COLUMN_TOTAL_PAGES);

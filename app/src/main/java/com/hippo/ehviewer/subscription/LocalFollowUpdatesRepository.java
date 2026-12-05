@@ -36,7 +36,8 @@ public final class LocalFollowUpdatesRepository {
                     "(SELECT SOURCE_KEY FROM LOCAL_UNREAD_GALLERY WHERE SOURCE_TYPE='LOCAL_FOLLOW' AND GID=?)";
     static final String CLEAR_UNREAD_SQL = "DELETE FROM LOCAL_UNREAD_GALLERY WHERE SOURCE_TYPE=?";
     static final String CLEAR_COUNTS_SQL =
-            "UPDATE LOCAL_UPDATE_STATE SET COUNT=0,COUNT_STATE='EXACT' WHERE SOURCE_TYPE=?";
+            "UPDATE LOCAL_UPDATE_STATE SET COUNT=0,COUNT_STATE=" +
+                    "CASE WHEN COUNT_STATE='PARTIAL' THEN 'PARTIAL' ELSE 'EXACT' END WHERE SOURCE_TYPE=?";
 
     private LocalFollowUpdatesRepository() {}
 

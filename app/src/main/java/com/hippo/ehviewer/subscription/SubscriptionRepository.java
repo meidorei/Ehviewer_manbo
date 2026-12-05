@@ -144,12 +144,11 @@ public final class SubscriptionRepository {
     void advanceCheckpoint(Database db, CheckpointKey key, FeedBoundary boundary) {
         if (boundary == null || boundary.time == 0) return;
         FeedCheckpoint old = readStoredCheckpoint(db, key);
-        // Keep same-second knowledge, but allow a provisional timestamp to be refined.
-        // The manual reset floor remains separate and is applied only when scanning.
-        if ((LocalFollowRepository.CHECKPOINT_BOOKMARK.equals(key.sourceType)
-                || LocalFollowRepository.CHECKPOINT_FOLLOW.equals(key.sourceType))
-                && boundary.time == old.current.time) {
-            boundary = LocalBaselineResetPolicy.newer(boundary, old.current);
+        if (isLocalSync(key)) {
+            // Real content tops have anchor GIDs. Only an unanchored provisional floor
+            // may move back to the actual page top on its first complete scan.
+            if (!old.current.gids.isEmpty() && boundary.time < old.current.time) return;
+            if (boundary.time == old.current.time) boundary = LocalBaselineResetPolicy.newer(boundary, old.current);
         }
         upsertCheckpoint(db, key, old.current, boundary);
     }
@@ -163,14 +162,17 @@ public final class SubscriptionRepository {
     void establishCheckpoint(Database db, CheckpointKey key, FeedBoundary boundary) {
         if (boundary == null || boundary.time == 0) return;
         FeedCheckpoint old = readStoredCheckpoint(db, key);
-        // Keep same-second knowledge, but allow a provisional timestamp to be refined.
-        // The manual reset floor remains separate and is applied only when scanning.
-        if ((LocalFollowRepository.CHECKPOINT_BOOKMARK.equals(key.sourceType)
-                || LocalFollowRepository.CHECKPOINT_FOLLOW.equals(key.sourceType))
-                && boundary.time == old.current.time) {
-            boundary = LocalBaselineResetPolicy.newer(boundary, old.current);
+        if (isLocalSync(key)) {
+            // A delayed baseline must not replace an already scanned content top.
+            if (!old.current.gids.isEmpty() && boundary.time != old.current.time) return;
+            if (boundary.time == old.current.time) boundary = LocalBaselineResetPolicy.newer(boundary, old.current);
         }
         upsertCheckpoint(db, key, old.previous, boundary);
+    }
+
+    private static boolean isLocalSync(CheckpointKey key) {
+        return LocalFollowRepository.CHECKPOINT_BOOKMARK.equals(key.sourceType)
+                || LocalFollowRepository.CHECKPOINT_FOLLOW.equals(key.sourceType);
     }
 
     public FeedBoundary readHomeManualBoundary() {

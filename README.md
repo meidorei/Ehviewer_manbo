@@ -27,15 +27,17 @@
 
 ## 当前版本
 
-以下为 2026-12-04 核对的本机源码配置。
+以下为 2026-12-05 核对的本机源码配置。
 
 | 项目 | 当前值 |
 | --- | --- |
 | Android 最低版本 | Android 6.0（API 23） |
 | 本机维护变体 | `appReleaseDebug` |
 | Debug applicationId | `com.ehviewer.manbo.debug` |
-| versionName / Debug versionCode | `173 / 173` |
-| 数据库 schema | `16` |
+| versionName / Debug versionCode | `174 / 174` |
+| 数据库 schema | `17` |
+
+Debug v174 修复追更漏计、跨站已读和书签角标。APK 位于 `app/build/outputs/apk/appRelease/debug/app-appRelease-debug.apk`。[下载 v174 APK](https://github.com/meidorei/Ehviewer_manbo/releases/download/v174/EhViewer-manbo-v174-debug.apk) · [本次记录](说明.md#2026-12-05-修复追更计数与扫描基线)
 
 Debug v173 的追更栏和追更更新页共用未读记录，合著漫画按来源清除未读。APK 固定输出为 `app/build/outputs/apk/appRelease/debug/app-appRelease-debug.apk`。[当次变更记录](说明.md#2026-12-04-发布-debug-v173)
 

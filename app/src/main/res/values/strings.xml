@@ -1253,8 +1253,8 @@
     <string name="local_update_last_full_attempt">Last full check: %1$s</string>
     <string name="local_update_method_global">Global Chinese scan\nUpdate all bookmarks and follows together, up to %1$d pages; uncovered follows use per-tag checks and bookmarks use paginated checks.</string>
     <string name="local_update_method_global_recommended">Global Chinese scan (Recommended)\nUpdate all bookmarks and follows together, up to %1$d pages; uncovered follows use per-tag checks and bookmarks use paginated checks.</string>
-    <string name="local_update_method_tags">First page of each tag\nBest after a long interval; only discovered updates are counted.</string>
-    <string name="local_update_method_tags_recommended">First page of each tag (Recommended)\nBest after a long interval; only discovered updates are counted.</string>
+    <string name="local_update_method_tags">Check each tag\nRead the first page. Tags with an earlier coverage gap continue through the missing pages.</string>
+    <string name="local_update_method_tags_recommended">Check each tag (Recommended)\nRead the first page. Tags with an earlier coverage gap continue through the missing pages.</string>
     <string name="bookmark_update_history">%1$d bookmarks to check\n%2$s</string>
     <string name="bookmark_update_method_global">Global Chinese scan\nUpdate all bookmarks and follows together, up to %1$d pages; uncovered follows use per-tag checks and bookmarks use paginated checks.</string>
     <string name="bookmark_update_method_global_recommended">Global Chinese scan (Recommended)\nUpdate all bookmarks and follows together, up to %1$d pages; uncovered follows use per-tag checks and bookmarks use paginated checks.</string>
