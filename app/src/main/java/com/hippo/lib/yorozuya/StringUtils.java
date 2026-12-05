@@ -16,8 +16,6 @@
 
 package com.hippo.lib.yorozuya;
 
-import android.text.TextUtils;
-
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -51,6 +49,10 @@ public final class StringUtils {
     };
 
     private StringUtils() {
+    }
+
+    private static boolean isEmpty(CharSequence text) {
+        return text == null || text.length() == 0;
     }
 
     /**
@@ -116,7 +118,7 @@ public final class StringUtils {
      * {@code null} if null String input
      */
     public static String replace(final String text, final String searchString, final String replacement, int max) {
-        if (TextUtils.isEmpty(text) || TextUtils.isEmpty(searchString) || replacement == null || max == 0) {
+        if (isEmpty(text) || isEmpty(searchString) || replacement == null || max == 0) {
             return text;
         }
         int start = 0;
@@ -231,7 +233,7 @@ public final class StringUtils {
         // mchyzer Performance note: This creates very few new objects (one major goal)
         // let me know if there are performance requests, we can create a harness to measure
 
-        if (text == null || TextUtils.isEmpty(text) || searchList == null ||
+        if (isEmpty(text) || searchList == null ||
                 searchList.length == 0 || replacementList == null || replacementList.length == 0) {
             return text;
         }
@@ -265,7 +267,7 @@ public final class StringUtils {
         // NOTE: logic duplicated below START
         for (int i = 0; i < searchLength; i++) {
             if (noMoreMatchesForReplIndex[i] || searchList[i] == null ||
-                    TextUtils.isEmpty(searchList[i]) || replacementList[i] == null) {
+                    isEmpty(searchList[i]) || replacementList[i] == null) {
                 continue;
             }
             tempIndex = text.indexOf(searchList[i]);
@@ -323,7 +325,7 @@ public final class StringUtils {
             // NOTE: logic mostly duplicated above START
             for (int i = 0; i < searchLength; i++) {
                 if (noMoreMatchesForReplIndex[i] || searchList[i] == null ||
-                        TextUtils.isEmpty(searchList[i]) || replacementList[i] == null) {
+                        isEmpty(searchList[i]) || replacementList[i] == null) {
                     continue;
                 }
                 tempIndex = text.indexOf(searchList[i], start);
@@ -447,7 +449,7 @@ public final class StringUtils {
     }
 
     public static boolean isAllDigit(String str) {
-        if (TextUtils.isEmpty(str)) {
+        if (isEmpty(str)) {
             return false;
         } else {
             for (int i = 0, n = str.length(); i < n; i++) {
@@ -483,7 +485,7 @@ public final class StringUtils {
      * @return the number of occurrences, 0 if the CharSequence is {@code null}
      */
     public static int countMatches(final CharSequence str, final char ch) {
-        if (TextUtils.isEmpty(str)) {
+        if (isEmpty(str)) {
             return 0;
         }
         int count = 0;
@@ -500,8 +502,8 @@ public final class StringUtils {
      * All null or empty, or all not
      */
     public static boolean equals(String str1, String str2) {
-        return (TextUtils.isEmpty(str1) && TextUtils.isEmpty(str2)) ||
-                (!TextUtils.isEmpty(str1) && !TextUtils.isEmpty(str2) && str1.equals(str2));
+        return (isEmpty(str1) && isEmpty(str2)) ||
+                (!isEmpty(str1) && !isEmpty(str2) && str1.equals(str2));
     }
 
     public static int ordinalIndexOf(String str, char c, int n) {
@@ -553,7 +555,7 @@ public final class StringUtils {
     }
 
     public static String remove(String str, char[] removed) {
-        if (TextUtils.isEmpty(str) || null == removed || 0 == removed.length) {
+        if (isEmpty(str) || null == removed || 0 == removed.length) {
             return str;
         }
 

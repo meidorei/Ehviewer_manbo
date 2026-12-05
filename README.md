@@ -34,8 +34,10 @@
 | Android 最低版本 | Android 6.0（API 23） |
 | 本机维护变体 | `appReleaseDebug` |
 | Debug applicationId | `com.ehviewer.manbo.debug` |
-| versionName / Debug versionCode | `174 / 174` |
+| versionName / Debug versionCode | `175 / 175` |
 | 数据库 schema | `17` |
+
+Debug v175 整合上游 2.0.2.9 的阅读器、下载分页、图片读超时和种子文件名修复。本地安装包位于 `app/build/outputs/apk/appRelease/debug/app-appRelease-debug.apk`。[整合与验证记录](说明.md#2026-12-05-整合上游-2029-与-debug-v175)
 
 Debug v174 修复追更漏计、跨站已读和书签角标。APK 位于 `app/build/outputs/apk/appRelease/debug/app-appRelease-debug.apk`。[下载 v174 APK](https://github.com/meidorei/Ehviewer_manbo/releases/download/v174/EhViewer-manbo-v174-debug.apk) · [本次记录](说明.md#2026-12-05-修复追更计数与扫描基线)
 

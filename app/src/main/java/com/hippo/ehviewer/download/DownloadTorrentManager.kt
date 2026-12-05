@@ -8,8 +8,10 @@ import android.os.Message
 import android.util.Log
 import com.hippo.ehviewer.EhApplication
 import com.hippo.ehviewer.client.data.TorrentDownloadMessage
+import com.hippo.lib.yorozuya.FileUtils as FilenameUtils
 import okhttp3.Call
 import okhttp3.Callback
+import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -17,6 +19,9 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
+import java.nio.ByteBuffer
+import java.nio.CharBuffer
+import java.nio.charset.CodingErrorAction
 
 /**
  * 文件下载工具
@@ -148,6 +153,7 @@ class DownloadTorrentManager private constructor(private val okHttpClient: OkHtt
     }
 
     companion object {
+        private const val TORRENT_SUFFIX = ".torrent"
         private val TAG: String = DownloadTorrentManager::class.java.name
         private var downloadTorrentManager: DownloadTorrentManager? = null
         @JvmStatic
@@ -173,6 +179,25 @@ class DownloadTorrentManager private constructor(private val okHttpClient: OkHtt
                 )
                 return sdCardPath
             }
+
+        @JvmStatic
+        fun createTorrentFileName(displayName: String?, url: String): String {
+            val base = torrentBaseName(displayName).ifEmpty {
+                val lastSegment = HttpUrl.parse(url)?.pathSegments()?.lastOrNull()
+                torrentBaseName(lastSegment).ifEmpty { "download" }
+            }
+            return base + TORRENT_SUFFIX
+        }
+
+        private fun torrentBaseName(value: String?): String {
+            val clean = FilenameUtils.sanitizeFilename(value.orEmpty().filterNot(Char::isISOControl).trim())
+            val base = if (clean.endsWith(TORRENT_SUFFIX, ignoreCase = true)) clean.dropLast(TORRENT_SUFFIX.length) else clean
+            val bytes = ByteBuffer.allocate(255 - TORRENT_SUFFIX.length)
+            Charsets.UTF_8.newEncoder().onMalformedInput(CodingErrorAction.IGNORE)
+                .encode(CharBuffer.wrap(base), bytes, true)
+            bytes.flip()
+            return Charsets.UTF_8.decode(bytes).toString().trimEnd()
+        }
 
         /**
          * url

@@ -79,8 +79,6 @@ import java.util.LinkedList;
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Queue;
-import java.util.Timer;
-import java.util.TimerTask;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.LinkedBlockingDeque;
@@ -165,10 +163,6 @@ public final class SpiderQueen implements Runnable {
     private volatile int mDownloadPage = -1;
     private final AtomicReference<String> showKey = new AtomicReference<>();
 
-    private final int downloadTimeout;
-
-    private long receiveBytesBefore;
-
     private SpiderQueen(EhApplication application, @NonNull GalleryInfo galleryInfo) {
         mHttpClient = EhApplication.getOkHttpClient(application);
         mHttpImageClient = EhApplication.getImageOkHttpClient(application);
@@ -187,7 +181,6 @@ public final class SpiderQueen implements Runnable {
                 0, TimeUnit.SECONDS, new LinkedBlockingDeque<>(),
                 new PriorityThreadFactory(SpiderWorker.class.getSimpleName(), Process.THREAD_PRIORITY_BACKGROUND));
         mDownloadDelay = Settings.getDownloadDelay();
-        downloadTimeout = Settings.getDownloadTimeout();
     }
 
     @UiThread
@@ -1208,10 +1201,6 @@ public final class SpiderQueen implements Runnable {
     }
 
     private class SpiderWorker implements Runnable {
-        private Timer downloadSpeedZeroTimeCount;
-
-        private boolean cancelDownload = false;
-
         private final long mGid;
 
         public SpiderWorker() {
@@ -1380,9 +1369,7 @@ public final class SpiderQueen implements Runnable {
                     Call call = mHttpImageClient.newBuilder()
                             .callTimeout(30, TimeUnit.SECONDS).build()
                             .newCall(new EhRequestBuilder(targetImageUrl, referer).build());
-                    Response response;
-                    try {
-                        response = call.execute();
+                    try (Response response = call.execute()) {
                         targetImageUrl = response.header("location");
                     } catch (IOException | NoSuchElementException e) {
                         error = "GP不足/Insufficient GP";
@@ -1402,19 +1389,11 @@ public final class SpiderQueen implements Runnable {
                     Log.d(TAG, targetImageUrl);
                 }
 
-                // Download image
-                InputStream is = null;
-                try {
-
-                    if (DEBUG_LOG) {
-                        Log.d(TAG, "Start download image " + index);
-                    }
-
-                    // disable Call Timeout for image-downloading requests
-                    Call call = mHttpClient.newBuilder()
-                            .callTimeout(downloadTimeout, TimeUnit.SECONDS).build()
-                            .newCall(new EhRequestBuilder(targetImageUrl, referer).build());
-                    Response response = call.execute();
+                if (DEBUG_LOG) {
+                    Log.d(TAG, "Start download image " + index);
+                }
+                OkHttpClient imageClient = ImageDownloadTimeout.clientFor(mHttpClient, Settings.getDownloadTimeout());
+                try (Response response = imageClient.newCall(new EhRequestBuilder(targetImageUrl, referer).build()).execute()) {
                     ResponseBody responseBody = response.body();
 
                     String responseUrl = null;
@@ -1471,7 +1450,7 @@ public final class SpiderQueen implements Runnable {
                         }
 
                         long contentLength = responseBody.contentLength();
-                        is = responseBody.byteStream();
+                        InputStream is = responseBody.byteStream();
                         osPipe.obtain();
                         OutputStream os = osPipe.open();
 
@@ -1490,27 +1469,13 @@ public final class SpiderQueen implements Runnable {
                             if (contentLength > 0) {
                                 mPagePercentMap.put(index, (float) receivedSize / contentLength);
                             }
-                            if (receivedSize == receiveBytesBefore) {
-                                if (downloadSpeedZeroTimeCount == null) {
-                                    try {
-                                        downloadSpeedZeroTimeCount = new Timer();
-                                        cancelDownload = false;
-                                        downloadSpeedZeroTimeCount.schedule(new TimeCount(), 3000);
-                                    } catch (Throwable e) {
-                                        Analytics.recordException(e);
-                                    }
-                                }
-                                if (cancelDownload) {
-                                    cancelTimeCount();
-                                    response.close();
-                                    break;
-                                }
-                            } else {
-                                cancelTimeCount();
-                                receiveBytesBefore = receivedSize;
-                            }
                             // Notify listener
                             notifyPageDownload(index, contentLength, receivedSize, bytesRead);
+                        }
+                        if (Thread.currentThread().isInterrupted()) {
+                            error = "Interrupted";
+                            interrupt = true;
+                            break;
                         }
                         os.flush();
 
@@ -1592,8 +1557,6 @@ public final class SpiderQueen implements Runnable {
                     error = GetText.getString(R.string.error_socket);
                     forceHtml = true;
                 } finally {
-                    IOUtils.closeQuietly(is);
-
                     if (DEBUG_LOG) {
                         Log.d(TAG, "End download image " + index);
                     }
@@ -1752,14 +1715,6 @@ public final class SpiderQueen implements Runnable {
             return downloadImage(mGid, index, pToken, previousPToken, force);
         }
 
-        private void cancelTimeCount() {
-            if (downloadSpeedZeroTimeCount != null) {
-                downloadSpeedZeroTimeCount.cancel();
-                downloadSpeedZeroTimeCount = null;
-            }
-            cancelDownload = false;
-        }
-
         @Override
         @SuppressWarnings("StatementWithEmptyBody")
         public void run() {
@@ -1786,23 +1741,11 @@ public final class SpiderQueen implements Runnable {
             if (finish) {
                 notifyFinish();
             }
-            cancelTimeCount();
             if (DEBUG_LOG) {
                 Log.i(TAG, Thread.currentThread().getName() + ": end");
             }
         }
 
-        private class TimeCount extends TimerTask {
-            public TimeCount() {
-
-            }
-
-            @Override
-            public void run() {
-                cancelDownload = true;
-            }
-
-        }
     }
 
     private class SpiderDecoder implements Runnable {

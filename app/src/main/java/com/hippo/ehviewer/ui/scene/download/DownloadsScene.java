@@ -375,14 +375,7 @@ public class DownloadsScene extends ToolbarScene
         FastScroller fastScroller = (FastScroller) ViewUtils.$$(content, R.id.fast_scroller);
         mFabLayout = (FabLayout) ViewUtils.$$(view, R.id.fab_layout);
         TextView tip = (TextView) ViewUtils.$$(view, R.id.tip);
-        if (mPaginationController.getPaginationIndicator() != null) {
-            mPaginationController.setNeedInitPage(true);
-        }
         PaginationIndicator paginationIndicator = (PaginationIndicator) ViewUtils.$$(view, R.id.indicator);
-        mPaginationController.setPaginationIndicator(paginationIndicator);
-
-        paginationIndicator.setPerPageCountChoices(mPaginationController.perPageCountChoices,
-                mPaginationController.getPageSizePos(mPaginationController.pageSize));
 
         mViewTransition = new ViewTransition(content, tip);
 
@@ -393,6 +386,7 @@ public class DownloadsScene extends ToolbarScene
         tip.setCompoundDrawables(null, drawable, null, null);
 
         setupRecyclerView(context, resources);
+        mPaginationController.bindIndicator(paginationIndicator);
         setupFastScroller(fastScroller, context);
         setupFabLayout(context, resources);
 
@@ -400,6 +394,10 @@ public class DownloadsScene extends ToolbarScene
 
         mGuideHelper.guide();
         mPaginationController.updatePaginationIndicator();
+        if (mInitPosition >= 0) {
+            mPaginationController.initPage(mInitPosition);
+            mInitPosition = -1;
+        }
         return view;
     }
 
@@ -496,8 +494,6 @@ public class DownloadsScene extends ToolbarScene
         mDragDropManager.setCheckCanDropEnabled(false);
         mRecyclerView.setAdapter(mAdapter);
 
-        // 初始化分页监听器
-        mPaginationController.bindPageChangeListener(mOriginalAdapter, mRecyclerView);
         mLayoutManager = new AutoStaggeredGridLayoutManager(0, StaggeredGridLayoutManager.VERTICAL);
         mLayoutManager.setColumnSize(resources.getDimensionPixelOffset(Settings.getDetailSizeResId()));
         mLayoutManager.setStrategy(AutoStaggeredGridLayoutManager.STRATEGY_MIN_SIZE);
@@ -545,11 +541,6 @@ public class DownloadsScene extends ToolbarScene
             }
         }
 
-        if (mInitPosition >= 0 && mPaginationController.indexPage != 1) {
-            mPaginationController.initPage(mInitPosition);
-            mRecyclerView.scrollToPosition(listIndexInPage(mInitPosition));
-            mInitPosition = -1;
-        }
     }
 
     private void setupFastScroller(@NonNull FastScroller fastScroller, @NonNull Context context) {
@@ -603,6 +594,7 @@ public class DownloadsScene extends ToolbarScene
 
     @Override
     public void onDestroyView() {
+        mPaginationController.bindIndicator(null);
         super.onDestroyView();
 
         mGuideHelper.destroy();
@@ -1221,7 +1213,6 @@ public class DownloadsScene extends ToolbarScene
         if (!isAdded()) {
             return;
         }
-        mPaginationController.updatePaginationIndicator();
         mOriginalAdapter = new DownloadAdapter(this, this);
         mOriginalAdapter.setHasStableIds(true);
         // 避免重复创建包装适配器，直接使用原始适配器
@@ -1229,7 +1220,7 @@ public class DownloadsScene extends ToolbarScene
         if (mRecyclerView != null) {
             mRecyclerView.setAdapter(mAdapter);
         }
-        mPaginationController.bindPageChangeListener(mAdapter, mRecyclerView);
+        mPaginationController.updatePaginationIndicator();
     }
 
     @Override

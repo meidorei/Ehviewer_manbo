@@ -180,10 +180,9 @@ public class EhApplication extends RecordingApplication {
         GetText.initialize(this);
         StatusCodeException.initialize(this);
         Settings.initialize(this);
-        ArchiverDownloader.resumePending(this);
+        AppConfig.initialize(this);
         ReadableTime.initialize(this);
         Html.initialize(this);
-        AppConfig.initialize(this);
         SpiderDen.initialize(this);
         EhDB.initialize(this);
         SubscriptionSnapshot.refreshFromDatabase();
@@ -200,6 +199,7 @@ public class EhApplication extends RecordingApplication {
         if (EhDB.needMerge()) {
             EhDB.mergeOldDB(this);
         }
+        ArchiverDownloader.resumePending(this);
 
         if (Settings.getEnableAnalytics()) {
             Analytics.start(this);

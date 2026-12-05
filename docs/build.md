@@ -18,9 +18,11 @@
 | ABI | armeabi-v7a、arm64-v8a、x86、x86_64 |
 | namespace | `com.hippo.ehviewer` |
 | Debug applicationId | `com.ehviewer.manbo.debug` |
-| versionName / Debug versionCode | 174 / 174 |
+| versionName / Debug versionCode | 175 / 175 |
 | Release applicationId / versionCode | `com.ehviewer.manbo` / 112（仅配置参考） |
 | GreenDAO schema | 17 |
+
+2026-12-05 已离线组装 Debug v175，固定输出 `app/build/outputs/apk/appRelease/debug/app-appRelease-debug.apk`。最终包为 33,341,894 字节，SHA-256 为 `7a213cf2b92e1b4427fd7855ea0295c048d06769248584ca097e0e62cf74b45c`。包名、版本、四种 ABI 及固定证书的 v1/v2 签名核验通过。[当次测试与装机记录](../说明.md#2026-12-05-整合上游-2029-与-debug-v175)
 
 2026-12-05 已离线组装和核验 Debug v174，并从 v173 覆盖安装到手机。固定输出 `app/build/outputs/apk/appRelease/debug/app-appRelease-debug.apk` 为 33,258,624 字节，SHA-256 为 `f39a2fc552eefe53db42d5bf69add5d41aa7486b692ef0be811e1c1f3f031261`。[本次验证记录](../说明.md#2026-12-05-修复追更计数与扫描基线)
 
