@@ -295,6 +295,16 @@ public class BookmarkBaselineResetTest {
                                     }
                                 });
                     }
+                    if (query.startsWith("SELECT f.TAG_NAME,COALESCE(q._id,0)")) {
+                        String tag = ((String[]) args[1])[0];
+                        return Proxy.newProxyInstance(Cursor.class.getClassLoader(), new Class<?>[]{Cursor.class},
+                                (cursor, call, params) -> switch (call.getName()) {
+                                    case "moveToFirst" -> tags.contains(tag);
+                                    case "getLong" -> 0L;
+                                    case "close" -> null;
+                                    default -> throw new AssertionError(call.getName());
+                                });
+                    }
                     if (query.startsWith("SELECT COUNT(*) FROM LOCAL_UNREAD_GALLERY")) {
                         return Proxy.newProxyInstance(Cursor.class.getClassLoader(),
                                 new Class<?>[]{Cursor.class}, (cursor, call, params) -> {
@@ -331,7 +341,7 @@ public class BookmarkBaselineResetTest {
                 case "execSQL":
                     Map<String, Object> write = new LinkedHashMap<>();
                     String sql = (String) args[0];
-                    Object[] values = ((Object[]) args[1]).clone();
+                    Object[] values = args.length == 1 ? new Object[0] : ((Object[]) args[1]).clone();
                     write.put("sql", sql);
                     write.put("args", values);
                     writes.add(write);
@@ -358,6 +368,7 @@ public class BookmarkBaselineResetTest {
                     } else {
                         assertTrue(sql.startsWith("DELETE FROM LOCAL_BASELINE_QUEUE WHERE SOURCE_TYPE=?")
                                 || sql.equals("DELETE FROM LOCAL_GLOBAL_CURSOR WHERE JOB_TYPE=?")
+                                || sql.equals("DELETE FROM LOCAL_FOLLOW_SCAN_GAP")
                                 || sql.startsWith("DELETE FROM LOCAL_UPDATE_STATE WHERE SOURCE_TYPE=?")
                                 || sql.startsWith("DELETE FROM LOCAL_UNREAD_GALLERY WHERE SOURCE_TYPE=?")
                                 || sql.startsWith("INSERT OR IGNORE INTO LOCAL_UPDATE_STATE ")

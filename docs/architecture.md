@@ -57,7 +57,7 @@ UI 发起刷新，Service 串行请求与计算，Repository 提交数据库，�
 
 ## 数据库与范围
 
-当前 `DaoMaster.SCHEMA_VERSION = 16`。追更扩展表由 `SubscriptionSchema` 管理，阅读队列表由 `ReadingQueueSchema` 管理；`GalleryTagsSchema` 负责 LOCATION 列的增量迁移。不能把历史 schema 11、13、14 或上游 schema 8 的描述当作当前版本。
+当前 `DaoMaster.SCHEMA_VERSION = 17`。追更扩展表由 `SubscriptionSchema` 管理，阅读队列表由 `ReadingQueueSchema` 管理；`GalleryTagsSchema` 负责 LOCATION 列的增量迁移。不能把历史 schema 11、13、14 或上游 schema 8 的描述当作当前版本。
 
 | 表 | 用途 |
 | --- | --- |
@@ -67,6 +67,8 @@ UI 发起刷新，Service 串行请求与计算，Repository 提交数据库，�
 | `LOCAL_UPDATE_STATE` | 计数、状态、检查时间、错误 |
 | `LOCAL_UNREAD_GALLERY` | 各来源未读 GID |
 | `LOCAL_FOLLOW_UPDATES` | 仍有本地追更未读关系的漫画展示资料与首次发现时间 |
+| `LOCAL_FOLLOW_READ` | 当前追更标签已读的 GID，在各站点共享，取消追更时移除 |
+| `LOCAL_FOLLOW_SCAN_GAP` | 每个账号、站点和标签待补齐的扫描区间，起点保存在原同步 checkpoint |
 | `LOCAL_GLOBAL_CURSOR` | 全局扫描停止位置 |
 | `LOCAL_REFRESH_JOB`、`LOCAL_REFRESH_META` | 任务快照与结果时间 |
 | `LOCAL_BASELINE_QUEUE` | 自动基线队列 |
@@ -93,15 +95,17 @@ UI 发起刷新，Service 串行请求与计算，Repository 提交数据库，�
 
 schema 15→16 为未读关系增加来源/GID 索引和触发器。迁移保留有未读关系的旧卡片，补建仅有 GID 的卡片，重算追更角标。旧卡片的独立已读时间和历史标签字段仅为结构兼容而保留。新库和导入库使用同一套 schema，备份范围沿用既有规则。
 
+schema 16→17 为跨站已读和分页缺口增加本机同步表。迁移恢复旧库仍能定位的缺口，并重新按加入时刻检查曾混用中文进度的非中文语言标签。旧版已清除且未留下 GID 的记录无法重建。数据库导出继续只复制追更标签，新导入的标签使用新的追更身份。
+
 ## 书签手动重置状态
 
-`FEED_CHECKPOINT` 的 `BOOKMARK_RESET` 逻辑来源保存按书签 ID、查询签名隔离的重置下限，账号键固定 `shared`；重置功能不新增表或字段，当前数据库 schema 为 16。`SubscriptionRepository` 仅在扫描读取 `BOOKMARK_SYNC` 时应用下限；写入时读取原始 checkpoint，保存实际内容顶部和 previous，同秒合并已知 GID，允许普通自动基线细化到较早的真实顶部。原检查时间及独立阅读边界在重置时保持不变，联动已读继续使用已保存的实际同步顶部。`LocalBaselineResetPolicy` 负责纯 Java 边界合并，`LocalUpdateGate` 串行化更新与重置，`LocalFollowRepository` 在事务中完成批量写入和队列/游标失效。
+`FEED_CHECKPOINT` 的 `BOOKMARK_RESET` 逻辑来源保存按书签 ID、查询签名隔离的重置下限，账号键固定 `shared`；重置功能不新增表或字段，当前数据库 schema 为 17。`SubscriptionRepository` 仅在扫描读取 `BOOKMARK_SYNC` 时应用下限；写入时读取原始 checkpoint，保存实际内容顶部和 previous，同秒合并已知 GID，允许普通自动基线细化到较早的真实顶部。原检查时间及独立阅读边界在重置时保持不变，联动已读继续使用已保存的实际同步顶部。`LocalBaselineResetPolicy` 负责纯 Java 边界合并，`LocalUpdateGate` 串行化更新与重置，`LocalFollowRepository` 在事务中完成批量写入和队列/游标失效。
 
 重置沿用 `EhDB` 的书签操作锁顺序（先书签锁，再事务），避免与删除、改名和导入交错。删除书签和查询签名变化同时清理重置记录，改名不清理。现有数据库导出仅复制书签主体等既有数据，不导出同步 checkpoint、未读或重置记录；导入新增书签重新建立基线，保留在本机的已有书签状态不变。该功能不改变备份范围或升级/恢复流程。
 
 ## 追更手动重置状态
 
-追更使用同表中的 `shared / LOCAL_FOLLOW_RESET / 标准化标签 / 固定中文查询签名`，重置功能不新增 schema 变更，当前 schema 为 16。`LocalBaselineResetPolicy` 由书签原策略改名而来，复用时间和同秒 GID 合并规则；追更、书签分别持有重置记录、基线队列与共享游标。`LocalFollowRepository.resetFollowBaselines()` 在同一数据库事务内读取追更列表，写入扫描下限并推进 `LOCAL_FOLLOW_OPEN`，删除未读明细、将计数设为精确零并清除旧错误；保留原检查时间，缺失状态以零检查时间补齐。`LocalUpdateGate` 防止重置与更新交错，设置页两个入口共用确认和执行反馈。
+追更使用同表中的 `shared / LOCAL_FOLLOW_RESET / 标准化标签 / 固定中文查询签名`，重置功能不新增 schema 变更，当前 schema 为 17。`LocalBaselineResetPolicy` 由书签原策略改名而来，复用时间和同秒 GID 合并规则；追更、书签分别持有重置记录、基线队列与共享游标。`LocalFollowRepository.resetFollowBaselines()` 在同一数据库事务内读取追更列表，写入扫描下限并推进 `LOCAL_FOLLOW_OPEN`，删除未读明细、将计数设为精确零并清除旧错误；保留原检查时间，缺失状态以零检查时间补齐。`LocalUpdateGate` 防止重置与更新交错，设置页两个入口共用确认和执行反馈。
 
 追更扫描读取有效边界，写入继续使用原始内容历史；批量重置同时更新阅读分割线，同时移除追更更新卡片，保留阅读队列及检查时间。后续打开提交在事务中合并现有阅读边界、重置下限和页面顶部，避免边界倒退；书签打开规则不变。删除和替换导入通过统一清理方法删除被移除标签的重置状态，保留标签的重置状态继续有效。现有备份范围不变，重置状态与同步 checkpoint 一样不导出；新增恢复标签继续按原流程初始化。
 
@@ -127,7 +131,7 @@ IGNEOUS 刷新使用应用共享网络配置，删除旧值后请求新值；空
 
 Git 历史中的上次同步为：2026-10-11 从 `2.0.2.4`（`e99590da6e69e3a8a37b847a8e3df3eb8f5cb22a`，本地合并提交 `e4fac386`）同步至 `2.0.2.5`，形成以 `c16c1d57` 为第二父提交的合并提交 `57c5788c`，随后通过 `a73f92af` 合入；不能根据后一提交的旧分支名将基线误判为 `2.0.2.4`。
 
-上游新增 LOCATION 的 schema 8 不能覆盖同步前的本地 schema 13；该次迁移升级至 schema 14（当前为 16）。新库由 `GalleryTagsDao` 建立含 LOCATION 的表；旧库升级沿用原有 case 7–12，再由 case 13 调用 `GalleryTagsSchema.upgradeToV14()`，检查列存在后追加。`EhDB.importDB()` 使用同一升级入口，兼容已含 LOCATION 的上游备份；不重建追更、书签、阅读队列或下载表。
+上游新增 LOCATION 的 schema 8 不能覆盖同步前的本地 schema 13；该次迁移升级至 schema 14（当前为 17）。新库由 `GalleryTagsDao` 建立含 LOCATION 的表；旧库升级沿用原有 case 7–12，再由 case 13 调用 `GalleryTagsSchema.upgradeToV14()`，检查列存在后追加。`EhDB.importDB()` 使用同一升级入口，兼容已含 LOCATION 的上游备份；不重建追更、书签、阅读队列或下载表。
 
 下载页分页由纯 Java DownloadPaginationPolicy 统一计算：超过 500 本且开启分页时才分页，页码限制在当前有效范围，适配器数量与双向位置映射共用规则；其他页的条目不映射为当前页位置。下载增删（包括批量删除）先同步筛选副本并修正分页，再全量通知适配器，避免满页补位与单项删除通知冲突。搜索/排序执行器持有列表副本，结果在主线程按当前下载 GID 过滤；删除后的进度缓存与迟到回调也排除已移除项目；进度查询合并为单批在途请求，单次执行器完成后释放线程，只使用现存目录，不创建目录记录。无筛选的主线程回调保留管理器原列表，以保持新下载实时显示。连续阅读由主线程处理结束回调和复制候选元数据，后台仅检查文件，启动前主线程再次核对下载记录；销毁后的回调不再提交切换任务。自动删除规则不变，阅读文件的全生命周期保护未在此次改动中引入。
 

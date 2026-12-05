@@ -8,7 +8,7 @@
 
 以 [app/build.gradle](../app/build.gradle)、[build.gradle](../build.gradle) 和 [Gradle Wrapper 配置](../gradle/wrapper/gradle-wrapper.properties) 为准。
 
-| 项目 | 2026-12-04 源码值 |
+| 项目 | 2026-12-05 源码值 |
 | --- | --- |
 | Gradle / Android Gradle Plugin | 9.5.0 / 9.3.1 |
 | Kotlin Android / Parcelize | 2.2.10 / 2.1.0 |
@@ -18,9 +18,11 @@
 | ABI | armeabi-v7a、arm64-v8a、x86、x86_64 |
 | namespace | `com.hippo.ehviewer` |
 | Debug applicationId | `com.ehviewer.manbo.debug` |
-| versionName / Debug versionCode | 173 / 173 |
+| versionName / Debug versionCode | 174 / 174 |
 | Release applicationId / versionCode | `com.ehviewer.manbo` / 112（仅配置参考） |
-| GreenDAO schema | 16 |
+| GreenDAO schema | 17 |
+
+2026-12-05 已离线组装和核验 Debug v174，并从 v173 覆盖安装到手机。固定输出 `app/build/outputs/apk/appRelease/debug/app-appRelease-debug.apk` 为 33,258,624 字节，SHA-256 为 `f39a2fc552eefe53db42d5bf69add5d41aa7486b692ef0be811e1c1f3f031261`。[本次验证记录](../说明.md#2026-12-05-修复追更计数与扫描基线)
 
 2026-12-04 使用本机缓存离线组装了 Debug v173。固定输出 `app/build/outputs/apk/appRelease/debug/app-appRelease-debug.apk` 为 33,242,174 字节，SHA-256 为 `3a42c38aac0c3bec5ab132621a294a57945be3505169acf5e4b820b071593f67`。APK Manifest 与元数据均为 173 / 173，四种 ABI 和固定证书的 v1、v2 签名已核验。[当次记录](../说明.md#2026-12-04-发布-debug-v173)
 
@@ -104,7 +106,7 @@ Debug versionCode 来自 `applicationVariants` 中的 `output.versionCodeOverrid
 if ($LASTEXITCODE -ne 0) { throw '编译失败' }
 ```
 
-单元测试任务为 `:app:testAppReleaseDebugUnitTest`，可使用 `--tests` 限定相关类。更新策略优先纯 Java 测试；解析修改需运行样本，数据库修改需运行 schema 和迁移相关测试。旧 `:daogenerator:executeDaoGenerator` 使用 schema 6，生成前会删除 DAO 目录，而应用已为 schema 16；不能直接执行，确需生成时先核对迁移与全部定制并取得用户明确授权。
+单元测试任务为 `:app:testAppReleaseDebugUnitTest`，可使用 `--tests` 限定相关类。更新策略优先纯 Java 测试；解析修改需运行样本，数据库修改需运行 schema 和迁移相关测试。旧 `:daogenerator:executeDaoGenerator` 使用 schema 6，生成前会删除 DAO 目录，而应用已为 schema 17。不能直接执行，确需生成时先核对迁移与全部定制并取得用户明确授权。
 
 测试后汇总实际 XML：
 

@@ -112,7 +112,8 @@ public final class LocalBaselineQueue {
             this.sourceType = sourceType;
             this.sourceKey = sourceKey;
             this.signature = signature;
-            this.method = method;
+            this.method = METHOD_FOLLOW_GLOBAL.equals(method) && !FollowTagScan.matchesChineseFeed(sourceKey)
+                    ? METHOD_FOLLOW_TAG : method;
             this.addedAt = addedAt;
             this.status = status;
             this.error = error;

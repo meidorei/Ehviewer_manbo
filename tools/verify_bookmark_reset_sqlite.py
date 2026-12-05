@@ -17,7 +17,8 @@ def snapshot(db):
     tables = [row[0] for row in db.execute(
         "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'"
     )]
-    return {table: db.execute('SELECT * FROM "' + table + '" ORDER BY rowid').fetchall()
+    order = {"LOCAL_FOLLOW_READ": "TAG_NAME,GID", "LOCAL_FOLLOW_SCAN_GAP": "ACCOUNT_KEY,TAG_NAME"}
+    return {table: db.execute(f'SELECT * FROM "{table}" ORDER BY {order.get(table, "rowid")}').fetchall()
             for table in tables}
 
 
@@ -105,8 +106,12 @@ def verify_follow_reset(bookmark_trace):
         replay(db, follow_trace["writes"])
         after = snapshot(db)
         assert before["LOCAL_FOLLOW_UPDATES"] and not after["LOCAL_FOLLOW_UPDATES"]
+        expected_reads = {(row[1], row[2]) for row in before["LOCAL_UNREAD_GALLERY"] if row[0] == "LOCAL_FOLLOW"}
+        assert set(after["LOCAL_FOLLOW_READ"]) == set(before["LOCAL_FOLLOW_READ"]) | expected_reads
+        assert after["LOCAL_FOLLOW_SCAN_GAP"] == []
         for table in before.keys() - {"FEED_CHECKPOINT", "LOCAL_BASELINE_QUEUE", "LOCAL_GLOBAL_CURSOR",
-                                      "LOCAL_UPDATE_STATE", "LOCAL_UNREAD_GALLERY", "LOCAL_FOLLOW_UPDATES"}:
+                                      "LOCAL_UPDATE_STATE", "LOCAL_UNREAD_GALLERY", "LOCAL_FOLLOW_UPDATES",
+                                      "LOCAL_FOLLOW_READ", "LOCAL_FOLLOW_SCAN_GAP"}:
             assert after[table] == before[table], table
         assert db.execute("SELECT * FROM FEED_CHECKPOINT WHERE SOURCE_TYPE NOT IN "
                           "('LOCAL_FOLLOW_RESET','LOCAL_FOLLOW_OPEN') ORDER BY rowid").fetchall() == [
