@@ -36,6 +36,7 @@ import com.hippo.ehviewer.reader.AutoTransferInterval;
 import com.hippo.ehviewer.client.EhUtils;
 import com.hippo.ehviewer.client.data.FavListUrlBuilder;
 import com.hippo.ehviewer.client.data.GalleryInfo;
+import com.hippo.ehviewer.spider.ImageDownloadTimeout;
 import com.hippo.ehviewer.subscription.GlobalScanPageLimitPolicy;
 import com.hippo.ehviewer.ui.CommonOperations;
 import com.hippo.ehviewer.ui.scene.gallery.list.GalleryListScene;
@@ -1735,11 +1736,10 @@ public class Settings {
 
     public static final String KEY_DOWNLOAD_TIMEOUT = "download_timeout";
 
-    public static int DEFAULT_DOWNLOAD_TIMEOUT = 0;
+    public static final int DEFAULT_DOWNLOAD_TIMEOUT = ImageDownloadTimeout.DEFAULT_SECONDS;
 
     public static int getDownloadTimeout() {
-        int size = getIntFromStr(KEY_DOWNLOAD_TIMEOUT, DEFAULT_DOWNLOAD_TIMEOUT);
-        return Math.max(size, DEFAULT_DOWNLOAD_TIMEOUT);
+        return ImageDownloadTimeout.validatedSeconds(getIntFromStr(KEY_DOWNLOAD_TIMEOUT, DEFAULT_DOWNLOAD_TIMEOUT));
     }
 
     public static void setDownloadTimeout(int value) {
