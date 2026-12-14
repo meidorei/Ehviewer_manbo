@@ -2,68 +2,64 @@
 
 [文档索引](README.md) · [扫描机制](scanning.md) · [开发与构建](build.md)
 
+2026-12-14 按当前源码核对。接手前先看[交付状态与待办](handoff.md)。本页介绍代码归属和持久化范围，扫描算法及失败处理详见[扫描机制](scanning.md)。
+
 ## 工程结构
 
-主应用以 Java 为主、Kotlin 为辅，使用 Activity、Stage/Scene 和 Service，数据库为 SQLite/GreenDAO。局部维护应沿用现有结构。
+[settings.gradle](../settings.gradle) 包含 `app` 和 `daogenerator`。主应用以 Java 为主、Kotlin 为辅，沿用 Activity、Stage/Scene 和 Service。SQLite 由 GreenDAO 与手写扩展表共同管理。
 
 | 目录 | 用途 |
 | --- | --- |
-| `app/src/main/java/com/hippo/ehviewer` | 主应用代码 |
-| `app/src/main/res` | XML 布局、主题、多语言与图标 |
-| `app/src/main/cpp` | CMake 与第三方原生组件 |
-| `app/src/test/java`、`app/src/test/resources` | 单元测试及解析样本 |
-| `daogenerator` | 旧 GreenDAO 生成器，仅供参考 |
-| `tools`、`artifacts` | 辅助脚本、保留的公开构建记录与历史 APK；隐私产物按[本地隐私规则](build.md#本地隐私产物)隔离 |
-| `fastlane`、`feedauthor` | 商店描述、更新清单及上游资料 |
-| `.github` | CI 配置 |
+| [主应用代码](../app/src/main/java/com/hippo/ehviewer/) | 应用初始化、网络、场景、服务、DAO 和业务策略 |
+| [资源](../app/src/main/res) · [原生代码](../app/src/main/cpp) | 布局、主题、多语言、图标及 CMake 组件。`MissingTranslation` 已禁用，文案改动需手动核对各语言 |
+| [单元测试](../app/src/test/java) · [解析样本](../app/src/test/resources) · [主机脚本](../tools) | [按改动选择验证](build.md#测试与回放)。样本优先合成 |
+| [旧 DAO 生成器](../daogenerator) | 仍声明 schema 6，运行前会删除 DAO 目录，禁止直接执行 |
+| [商店描述](../fastlane/metadata/android) · [上游资料](../feedauthor/README.md) | 中英文介绍、历史原文和独立的应用更新清单 |
+| [GitHub Actions](../.github/workflows) · [Azure Pipelines](../azure-pipelines.yml) | 构建和元数据检查。分支条件、签名与本机流程分别核对 |
 
 ## 代码入口
 
-下表路径相对于 `app/src/main/java/com/hippo/ehviewer/`。
+下表以 `app/src/main/java/com/hippo/ehviewer/` 为主包。先找到发起操作的界面，再定位执行请求、持久化和恢复状态的代码。
 
-| 功能 | 入口 |
+| 功能 | 入口与职责 |
 | --- | --- |
-| 初始化、主界面 | `EhApplication.java`、`ui/MainActivity.java`、`ui/splash/SplashActivity.java` |
-| 网络与分发 | `client/EhEngine.java`、`client/EhClient.java` |
-| URL、解析与模型 | `client/data`、`client/parser` |
-| 追更与书签刷新 | `subscription/LocalUpdateService.java`、`subscription/LocalFollowRepository.java` |
-| 追更更新漫画页 | `subscription/LocalFollowUpdatesRepository.java`、`LocalFollowUpdateCodec.java`（同包）、`ui/scene/gallery/list/LocalFollowUpdatesScene.java` |
-| 边界与基线 | `subscription/SubscriptionRepository.java`、`LocalBaselineQueue.java`、`LocalGlobalCursorStore.java`（后两者同包） |
-| 抽屉及列表 | `ui/scene/gallery/list` |
-| 在线书签标签标记 | `subscription/BookmarkTagMarkerPolicy.java`、`ui/scene/gallery/list/BookmarkTagMarkerLabels.java`、`client/HomeBookmarkTagSupplement.java` |
-| 数据库 | `EhDB.java`、`dao`、`subscription/SubscriptionSchema.java` |
-| 阅读队列 | `reader/ReadingQueueRepository.java`、`reader/ReadingQueueManager.java`、`ui/scene/reading/ReadingQueueScene.java` |
-| 下载列表与连续阅读 | `ui/scene/download/DownloadsScene.java`、`ui/scene/download/part`、`reader/DownloadReadingQueue.java`、`ui/GalleryActivity.java` |
-| 下载与归档 | `download`，包括 `ArchiverDownloader.kt`、`ArchiverDownloadService.kt` 及完成处理器 |
-| JM | `jm` |
-| IGNEOUS | `preference/IdentityCookiePreference.java`、`client/IgneousUtils.java` |
-| 应用更新 | `updater` |
+| 启动 | [SplashActivity.kt](../app/src/main/java/com/hippo/ehviewer/ui/splash/SplashActivity.kt)、[MainActivity.java](../app/src/main/java/com/hippo/ehviewer/ui/MainActivity.java)、[EhApplication.java](../app/src/main/java/com/hippo/ehviewer/EhApplication.java)。目录、数据库和旧库合并就绪后才恢复归档任务 |
+| 请求与解析 | [EhClient.java](../app/src/main/java/com/hippo/ehviewer/client/EhClient.java) 分发，[EhEngine.java](../app/src/main/java/com/hippo/ehviewer/client/EhEngine.java) 执行。URL、数据结构和解析分别看 [client/data](../app/src/main/java/com/hippo/ehviewer/client/data)、[client/parser](../app/src/main/java/com/hippo/ehviewer/client/parser) |
+| 追更与书签 | [SubscriptionDraw.java](../app/src/main/java/com/hippo/ehviewer/ui/scene/gallery/list/SubscriptionDraw.java)、[BookmarksDraw.java](../app/src/main/java/com/hippo/ehviewer/ui/scene/gallery/list/BookmarksDraw.java) → [LocalUpdateService.java](../app/src/main/java/com/hippo/ehviewer/subscription/LocalUpdateService.java) → [LocalFollowRepository.java](../app/src/main/java/com/hippo/ehviewer/subscription/LocalFollowRepository.java) |
+| 任务与边界 | [LocalRefreshJobStore.java](../app/src/main/java/com/hippo/ehviewer/subscription/LocalRefreshJobStore.java)、[LocalBaselineQueue.java](../app/src/main/java/com/hippo/ehviewer/subscription/LocalBaselineQueue.java)、[SubscriptionRepository.java](../app/src/main/java/com/hippo/ehviewer/subscription/SubscriptionRepository.java)、[LocalGlobalCursorStore.java](../app/src/main/java/com/hippo/ehviewer/subscription/LocalGlobalCursorStore.java) |
+| 列表与详情 | [GalleryListScene.java](../app/src/main/java/com/hippo/ehviewer/ui/scene/gallery/list/GalleryListScene.java) 维护来源与首屏快照，[LocalFollowUpdatesScene.java](../app/src/main/java/com/hippo/ehviewer/ui/scene/gallery/list/LocalFollowUpdatesScene.java) 展示追更汇总，[GalleryDetailScene.java](../app/src/main/java/com/hippo/ehviewer/ui/scene/gallery/detail/GalleryDetailScene.java) 在详情显示成功后记已读 |
+| 数据与设置 | [EhDB.java](../app/src/main/java/com/hippo/ehviewer/EhDB.java)、[dao](../app/src/main/java/com/hippo/ehviewer/dao)、[Settings.java](../app/src/main/java/com/hippo/ehviewer/Settings.java)、[AdvancedFragment.java](../app/src/main/java/com/hippo/ehviewer/ui/fragment/AdvancedFragment.java) |
+| 下载与连续阅读 | [DownloadsScene.java](../app/src/main/java/com/hippo/ehviewer/ui/scene/download/DownloadsScene.java)、[下载控制器与适配器](../app/src/main/java/com/hippo/ehviewer/ui/scene/download/part)、[DownloadReadingQueue.java](../app/src/main/java/com/hippo/ehviewer/reader/DownloadReadingQueue.java)、[DownloadGalleryActivity.java](../app/src/main/java/com/hippo/ehviewer/ui/DownloadGalleryActivity.java) |
+| 阅读队列 | [ReadingQueueManager.java](../app/src/main/java/com/hippo/ehviewer/reader/ReadingQueueManager.java) 串行处理进度与清理，[ReadingQueueRepository.java](../app/src/main/java/com/hippo/ehviewer/reader/ReadingQueueRepository.java) 写库，[ReadingQueueScene.java](../app/src/main/java/com/hippo/ehviewer/ui/scene/reading/ReadingQueueScene.java) 展示与管理 |
+| 归档与恢复 | [ArchiverDownloader.kt](../app/src/main/java/com/hippo/ehviewer/download/ArchiverDownloader.kt)、[ArchiverDownloadService.kt](../app/src/main/java/com/hippo/ehviewer/download/ArchiverDownloadService.kt)、[ArchiverDownloadCompleter.kt](../app/src/main/java/com/hippo/ehviewer/download/ArchiverDownloadCompleter.kt)、[RestoreDownloadPreference.kt](../app/src/main/java/com/hippo/ehviewer/preference/RestoreDownloadPreference.kt) |
+| JM 与登录 | [JmClient.java](../app/src/main/java/com/hippo/ehviewer/jm/JmClient.java)、[IdentityCookiePreference.java](../app/src/main/java/com/hippo/ehviewer/preference/IdentityCookiePreference.java)、[IgneousUtils.java](../app/src/main/java/com/hippo/ehviewer/client/IgneousUtils.java) |
+| 应用更新 | [AppUpdater.kt](../app/src/main/java/com/hippo/ehviewer/updater/AppUpdater.kt) 读取清单，[UpdateDialog.kt](../app/src/main/java/com/hippo/ehviewer/ui/dialog/UpdateDialog.kt) 打开发布页。[更新渠道与 CI](build.md#持续集成和应用更新) |
 
-UI 发起刷新，Service 串行请求与计算，Repository 提交数据库，抽屉与列表再读取状态。可测试策略优先放在现有纯 Java 类中。
+调整网络接口时同步检查编号、分发、参数和解析样本。保留 `METHOD_SCAN_SUBSCRIPTIONS = 29`、`METHOD_GET_EDIT_COMMENT = 30`，运行 [EhClientMethodTest](../app/src/test/java/com/hippo/ehviewer/client/EhClientMethodTest.java)，覆盖 E、EX、登录状态和分页。
 
-在线列表书签标签提示使用独立的 `subscription/BookmarkTagMarkerPolicy`，复用现有精确查询解析和标准化规则，将书签快照编译为只读标签规则。组合书签按正向标签逐项匹配，其他过滤条件不参与，语言采用普通浏览的自动中文策略；不复用固定中文的更新资格校验或完整条件匹配。规则和值均复制，不保留可变 DAO 实体。BookmarkQueryNormalizer 的分类简写解析通过显式参数仅供显示标记开启，覆盖 a、c/char、cos、f、g/circle、l/lang、loc、m、x、o、p/series、r；单标签、组合查询和标签形名称翻译判断共用该入口。原有无参数入口保持原解析规则，书签诊断和更新扫描不启用新增别名；不改写书签主体或查询签名。
+## 浏览请求和更新请求
 
-`Match.displayLabel()` 统一标签标记的名称选择与翻译回退，通过注入的本地词库查询接口保持策略可独立测试。单标签书签名经现有标准化后等于命中标签时，和组合标签一样按翻译开关查词库；对“中文分类:英文标签”的旧部分译名，同时确认分类等于词库的命名空间译名、标签值等于原始标签，再用原始标签重查，兼容半角/全角冒号。自定义名称、完整译名及其他标签名称保持原样。译文为空或仍为原标签时保留原显示名称，不写回 DAO、不改搜索条件或匹配结果。卡片每次绑定读取当前已加载的词库实例，避免沿用页面创建时的空值或旧引用；不触发词库下载或其他网络请求。
+| 场景 | 实现及失败处理 |
+| --- | --- |
+| 书签命中标签 | [BookmarkTagMarkerPolicy.java](../app/src/main/java/com/hippo/ehviewer/subscription/BookmarkTagMarkerPolicy.java) 把书签复制成只读规则。`GalleryListScene` 与云收藏 `FavoritesScene` 在进入、返回、书签变更和自动中文切换时刷新。`matchGallery()` 合并 HTML 的 `tgList` 与 API 的 `simpleTags` |
+| 列表补取 | [HomeBookmarkTagSupplement.java](../app/src/main/java/com/hippo/ehviewer/client/HomeBookmarkTagSupplement.java) 仅在有匹配规则且 `simpleTags == null` 时按需补取，每批最多 25 本。使用独立 GID 和访问参数，成功仅复制标签。失败保留网页数据，取消或中断继续传播 |
+| 分割线时间精度 | [FeedTimestampSupplement.java](../app/src/main/java/com/hippo/ehviewer/client/FeedTimestampSupplement.java) 按需细化首屏顶部和边界附近的时间，只复制时间与精度。补取失败仍可浏览，首屏时间不可靠时不提交本次已读 |
+| 更新检查 | `EhEngine.getGalleryListForUpdate()` 使用严格的列表和秒级元数据校验，缺数据会中止该项。共享扫描由 [UnifiedGlobalScan.java](../app/src/main/java/com/hippo/ehviewer/subscription/UnifiedGlobalScan.java) 在内存中判断覆盖，后续逐项提交，详见[提交条件](scanning.md#请求与提交完整性) |
 
-`GalleryListScene` 的全部在线模式和 `FavoritesScene` 的云收藏在进入、书签变更、返回页面及自动中文设置变化时重建快照；两者共用 `BookmarkTagMarkerLabels` 进行名称和翻译显示，绑定卡片通过 `matchGallery()` 合并 `GalleryInfo.tgList`（HTML 已解析的可见标签）和 `simpleTags`（完整/API 标签），沿用去重及语言判断，绑定时不查询数据库或发网络请求。存在可编译的书签规则时，普通与 EX 分页、图片搜索、云收藏及云收藏修改返回列表的请求显式携带完整标签补取开关；EhClient 沿用原方法编号，旧参数调用与 EhEngine 原重载默认关闭，更新扫描不启用新增补取。EhEngine 在原列表处理完成后通过 HomeBookmarkTagSupplement 仅为 simpleTags 为 null 的条目补取现有 gdata（每批最多 25 项），复用已有完整数据，关闭页数显示也可补取。补取使用仅含 GID/token 的独立模型，成功仅复制标签，不覆盖 HTML 标题、时间、缩略图及其他字段；网络/解析失败保留 HTML 列表，取消和中断继续传播。未返回标签的条目仍可使用网页标签，不将可见标签冒充完整 simpleTags。gdata 的标签集合不覆盖详情页全部弱标签，不能把 API 补取成功当作详情标签完整性保证。下载、历史、本地收藏和阅读队列不显示、不新增补取；复用和回收卡片均清除旧提示。
+书签标记的分类简写由 `BookmarkQueryNormalizer` 显式开启。组合书签逐个匹配正向标签，语言采用普通浏览策略，详见[显示规则](usage.md#在线列表书签标签标记)。诊断和更新扫描走原有解析入口，不能用命中标记判断整个查询是否匹配。
 
-云收藏保留旧 GalleryAdapter 的缩略图和选择交互，专用卡片布局复用首页的 BookmarkTagGroup；本地收藏仍使用原布局。云收藏与本地收藏采用不同 viewType 隔离复用池，切换分类时刷新规则和卡片，避免残留标签。GalleryHolder 的标签控件可空，其他旧适配器默认返回空标记。
-
-列表与网格共用 `widget/BookmarkTagGroup`，适配器直接传名称列表，不通过分隔符拆标签。每个名称创建或复用单行、12sp 圆角框，使用独立 `bookmarkTagBackgroundColor` 的浅色/深色/黑色主题底色，边框及文字沿用主描边与主文字色。纯 Java `BookmarkTagLayout` 负责两排流式排列和 `+N` 的空间预留；长标签宽度限定在父容器内，隐藏项从绘制与子控件无障碍树移除，容器保留完整名单，支持 RTL 布局。布局本身无 schema、checkpoint、未读或备份范围变化；完整标签补取在列表请求层执行，不在布局或绑定时执行。
-
-列表卡片的评分和下载/收藏图标、语言及页数共用横向行并垂直居中；评分保留自身宽度，右侧信息容器以 `0dp + layout_weight=1` 分配剩余宽度并靠末端排列，单行文字沿用省略样式。标签保持在上传者下方，分类及日期保持在底部；沿用原控件 ID 和绑定逻辑。
-
-书签与追更的全局入口统一调用 `LocalUpdateService.startGlobal()`；`UnifiedGlobalScan` 负责无数据库副作用的共享分页、独立覆盖判断、双来源匹配、分页循环/时间戳验证及中断控制。`LOCAL_REFRESH_JOB.JOB_TYPE` 新增文本值 `ALL`，方法仍为 `GLOBAL`；沿用已有字段及单任务互斥，无表结构、schema 版本或备份范围变更。联合任务结束将同一结果与状态在事务内写入两类历史，全部成功才写两类成功时间。旧 `FOLLOW` / `BOOKMARK` 全局任务恢复时也使用 `UnifiedGlobalScan`，只传入原任务对应的来源。全局任务从第一页重扫，逐项任务复用相同的重试与失败记录逻辑。独立游标、重置记录、未读保留量及阅读边界保持原语义。
+`Match.displayLabel()` 和 `BookmarkTagMarkerLabels` 使用当前词库处理标准名称及半角、全角冒号的部分译名。自定义名和完整译名保留。标签绑定不写 DAO、不请求网络。列表与网格共用 `BookmarkTagGroup` 和纯 Java `BookmarkTagLayout`，使用 12sp 单行圆角标签、两排和 `+N`，支持主题、RTL 与完整无障碍描述。云收藏与本地收藏使用不同 viewType，回收时清除旧提示。
 
 ## 数据库与范围
 
-当前 `DaoMaster.SCHEMA_VERSION = 17`。追更扩展表由 `SubscriptionSchema` 管理，阅读队列表由 `ReadingQueueSchema` 管理；`GalleryTagsSchema` 负责 LOCATION 列的增量迁移。不能把历史 schema 11、13、14 或上游 schema 8 的描述当作当前版本。
+当前 [DaoMaster.java](../app/src/main/java/com/hippo/ehviewer/dao/DaoMaster.java) 的 `SCHEMA_VERSION = 17`。新建库从 `DaoMaster.createAllTables()` 进入。存量升级由 `EhDB.DBOpenHelper.onUpgrade()` 调用 `upgradeDB()`，按旧版本连续执行后续分支。导入旧备份也复用这个升级入口。
 
 | 表 | 用途 |
 | --- | --- |
 | `LOCAL_FOLLOW_TAG` | 设备追更标签 |
-| `QUICK_SEARCH` | 书签查询主体 |
-| `FEED_CHECKPOINT` | 同步和打开边界及 previous/current |
+| `QUICK_SEARCH` | 书签栏保存的搜索条件，与按 GID 和页码记录的 `BOOKMARKS` 分表存储 |
+| `DOWNLOADS`、`DOWNLOAD_LABELS`、`DOWNLOAD_DIRNAME` | 下载条目、下载标签及 GID 与本地目录名的映射 |
+| `FEED_CHECKPOINT` | 同步、打开、重置和首页手动边界，保存 previous/current |
 | `LOCAL_UPDATE_STATE` | 计数、状态、检查时间、错误 |
 | `LOCAL_UNREAD_GALLERY` | 各来源未读 GID |
 | `LOCAL_FOLLOW_UPDATES` | 仍有本地追更未读关系的漫画展示资料与首次发现时间 |
@@ -75,23 +71,48 @@ UI 发起刷新，Service 串行请求与计算，Repository 提交数据库，�
 | `READING_QUEUE` | 最近阅读及进度 |
 | `SUBSCRIPTION_TAG_CACHE`、`SUBSCRIPTION_TAG_UPDATE_STATE` | 旧服务器聚合扫描数据 |
 
-追更、书签主体、计数和未读记录为设备全局；同步 checkpoint 与全局游标按账号和 E/EX host 区分；打开边界使用 `shared` 跨账号共享。切换账号不等于换成一套完全隔离的未读数据。
+追更、书签主体、计数和未读记录为设备全局。同步 checkpoint 与全局游标按账号和 E/EX host 区分。打开边界使用 `shared` 跨账号共享。切换账号不等于换成一套完全隔离的未读数据。
 
-`FEED_CHECKPOINT` 的唯一键为账号、来源类型、来源键及查询签名。`advanceCheckpoint()` 将旧 current 移至 previous；`establishCheckpoint()` 只细化基线，不制造打开历史。
+`FEED_CHECKPOINT` 的唯一键为账号、来源类型、来源键及查询签名。`advanceCheckpoint()` 将旧 current 移至 previous。`establishCheckpoint()` 只细化基线，不制造打开历史。
 
-边界精度通过 `FeedBoundaryCodec` 写入现有 GID 文本列的 `@fb1:` 标头，时间字段仍为 Unix 秒，schema 保持 15；旧纯 GID 列表继续可读。显示使用独立 `FeedMarkerPolicy` 的新增/旧内容/不确定判断，更新计数仍走原严格扫描策略。`FeedTimestampSupplement` 在普通浏览请求中按需补取顶部与边界分钟，仅发布成功取得的时间元数据；页面等待边界加载并使用请求来源和 helper 身份隔离迟到响应。GalleryInfo 的复制、JSON、CSV 和带标记的 Parcelable 尾部保存显式精度。
+边界精度通过 `FeedBoundaryCodec` 写入现有 GID 文本列的 `@fb1:` 标头，时间字段仍为 Unix 秒，旧纯 GID 列表继续可读。显示使用独立 `FeedMarkerPolicy` 的新增/旧内容/不确定判断，更新计数仍走原严格扫描策略。`FeedTimestampSupplement` 在普通浏览请求中按需补取顶部与边界分钟，仅发布成功取得的时间元数据。页面等待边界加载并使用请求来源和 helper 身份隔离迟到响应。GalleryInfo 的复制、JSON、CSV 和带标记的 Parcelable 尾部保存显式精度。
 
 `LocalFollowRepository` 在一次查询中读取作者追更的未读计数、计数状态、GID 和最大 rowid。`GalleryListScene` 同时保留点击时显示的角标，使用进入快照决定按 GID 定位、隐藏分割线或读取时间边界。首次成功加载的首屏未覆盖进入时的更新时提示一次。页面状态保存进入快照和提示状态，沿用成功打开列表后的整批未读清理。详见[打开列表与分割线](scanning.md#打开列表与分割线)。
 
 删除关联状态依赖仓库方法，新增删除入口必须同时清理主记录、未读、checkpoint 和基线。数据库变更必须核对 `EhDB.DBOpenHelper.onUpgrade`、两套扩展 schema、备份恢复、存量升级及相应测试。
 
-旧 `daogenerator` 仍声明 schema 6，生成任务会先删除 DAO 目录，禁止直接执行。
+### 升级路径
 
-`LOCAL_REFRESH_META` 的 `resume_queue_signature` 保存逐项任务的队列签名，用来核对暂停前后的来源、成员和顺序。`unread_last_rowid` 保存未读记录分配过的最大行号，避免删除后的行号被新作品复用。两者随各自的任务或未读事务写入，沿用本机同步状态的备份范围。旧库没有这些键时，首次恢复从头复查，新增行号从已有记录与当前毫秒时间的较大值之后分配。
+| 目标 schema | 入口 | 回归重点 |
+| --- | --- | --- |
+| 11 | [SubscriptionSchema.java](../app/src/main/java/com/hippo/ehviewer/subscription/SubscriptionSchema.java) | 沿用 7–10 的扩展表，补未读检测时间、任务阶段、请求间隔与游标 |
+| 12、13 | [ReadingQueueSchema.java](../app/src/main/java/com/hippo/ehviewer/reader/ReadingQueueSchema.java) | 建阅读队列及顺序索引，再补当前页和总页数 |
+| 14 | [GalleryTagsSchema.java](../app/src/main/java/com/hippo/ehviewer/dao/GalleryTagsSchema.java) | 检查 `Gallery_Tags` 是否已有 `LOCATION`，兼容已有该列的备份 |
+| 15、16 | `SubscriptionSchema.upgradeToV15()`、`upgradeToV16()` | 先建追更更新卡片表，再按有效未读关系重建卡片、索引、触发器和角标 |
+| 17 | `SubscriptionSchema.upgradeToV17` | 处理孤立关系、跨站已读、旧缺口、非中文语言进度及可恢复精确数的书签。验证失败回滚后能重试 |
+
+`LOCAL_REFRESH_META` 的 `resume_queue_signature` 保存逐项任务的队列签名，用来核对暂停前后的来源、成员和顺序。`unread_last_rowid` 保存未读记录分配过的最大行号，避免删除后的行号被新作品复用。两者随各自的任务或未读事务写入，不随数据库备份迁移。旧库没有这些键时，首次恢复从头复查，新增行号从已有记录与当前毫秒时间的较大值之后分配。
+
+## 数据库导出与导入
+
+[ExportDataPreference.java](../app/src/main/java/com/hippo/ehviewer/preference/ExportDataPreference.java) 调用 `EhDB.exportDB()` 新建导出库并复制选定记录。`AdvancedFragment` 从外部数据目录列出文件。`EhDB.importDB()` 遇到高于当前 schema 的文件会拒绝，低版本文件可能被直接升级并改写版本号。验证和恢复应使用副本，保留原件。
+
+| 数据 | 导出 | 导入 |
+| --- | --- | --- |
+| 下载记录、标签与目录映射 | 复制三张表 | 由下载管理器合并。`importDownloadDirname()` 只填缺失或空映射，保留当前非空目录名，不探测 SAF 或移动文件 |
+| 历史、本地收藏、过滤项 | 复制 `HISTORY`、`LOCAL_FAVORITES`、`FILTER` | 依各自的写入和去重逻辑合并 |
+| 搜索书签 | 复制 `QUICK_SEARCH` | 跳过本机已有的同名书签，新增项经 `insertQuickSearch()` 建立基线 |
+| 页码书签 | 复制 `BOOKMARKS` | `importDB()` 对应段仍为 `TODO`，不能承诺恢复 |
+| 追更标签 | 复制标签和加入时间，检查时间置零 | 跳过已有标签，新标签用导入时刻创建新身份并初始化基线 |
+| 阅读队列 | 复制 GID、队列顺序、当前页、总页数 | 按原顺序遍历，仅对下载管理器中存在的 GID 调用 `markRead()` |
+| 黑名单、标签词库 | 导出逻辑未复制 `Black_List`、`Gallery_Tags` 的数据 | 导入逻辑能读取来源库中已有的记录 |
+| 本机同步状态、偏好和漫画文件 | 未读、已读、缺口、卡片、checkpoint、全局游标、任务状态、SharedPreferences 和文件不随数据库导出 | 新条目按本机规则初始化，文件另行保留。下载目录仍在时可尝试[恢复下载项](usage.md#恢复下载列表) |
+
+`importDB()` 分阶段合并各类数据，不能假设中途失败会整体回滚。检查备份时要核对实际行和导入分支，仅有空表不能证明数据已迁移。单独的 [LocalFollowJson.java](../app/src/main/java/com/hippo/ehviewer/subscription/LocalFollowJson.java) 只处理追更标签，格式及替换风险见[追更导入导出](usage.md#追更导入导出)。
 
 ## 追更更新漫画页
 
-`LocalFollowRepository` 和 `LocalFollowUpdatesRepository` 共用 `LOCAL_UNREAD_GALLERY` 的本地追更关系。抽屉按标签计数，汇总页按 GID 分页并关联仍未读的标签。SQLite 插入和删除触发器维护展示资料的生命周期，详情已读只处理本地追更来源。单个标签的扫描、下载和打开操作继续使用各自原有事务。
+`LocalFollowRepository` 和 [LocalFollowUpdatesRepository](../app/src/main/java/com/hippo/ehviewer/subscription/LocalFollowUpdatesRepository.java) 共用 `LOCAL_UNREAD_GALLERY` 的本地追更关系。抽屉按标签计数，汇总页按 GID 分页并关联仍未读的标签。SQLite 插入和删除触发器维护展示资料的生命周期，详情已读只处理本地追更来源。单个标签的扫描、下载和打开操作继续使用各自原有事务。
 
 schema 15→16 为未读关系增加来源/GID 索引和触发器。迁移保留有未读关系的旧卡片，补建仅有 GID 的卡片，重算追更角标。旧卡片的独立已读时间和历史标签字段仅为结构兼容而保留。新库和导入库使用同一套 schema，备份范围沿用既有规则。
 
@@ -99,48 +120,53 @@ schema 16→17 为跨站已读和分页缺口增加本机同步表。迁移恢�
 
 ## 书签手动重置状态
 
-`FEED_CHECKPOINT` 的 `BOOKMARK_RESET` 逻辑来源保存按书签 ID、查询签名隔离的重置下限，账号键固定 `shared`；重置功能不新增表或字段，当前数据库 schema 为 17。`SubscriptionRepository` 仅在扫描读取 `BOOKMARK_SYNC` 时应用下限；写入时读取原始 checkpoint，保存实际内容顶部和 previous，同秒合并已知 GID，允许普通自动基线细化到较早的真实顶部。原检查时间及独立阅读边界在重置时保持不变，联动已读继续使用已保存的实际同步顶部。`LocalBaselineResetPolicy` 负责纯 Java 边界合并，`LocalUpdateGate` 串行化更新与重置，`LocalFollowRepository` 在事务中完成批量写入和队列/游标失效。
+两类重置共用 `LocalUpdateGate` 和 `LocalBaselineResetPolicy`。批量更新与重置互斥。重置下限跨账号和站点保存在 `FEED_CHECKPOINT`，写入同步历史时仍用实际内容顶部。删除来源会清理关联下限。详见[书签重置](scanning.md#手动重置书签扫描起点)和[追更重置](scanning.md#手动重置追更扫描起点)。
 
-重置沿用 `EhDB` 的书签操作锁顺序（先书签锁，再事务），避免与删除、改名和导入交错。删除书签和查询签名变化同时清理重置记录，改名不清理。现有数据库导出仅复制书签主体等既有数据，不导出同步 checkpoint、未读或重置记录；导入新增书签重新建立基线，保留在本机的已有书签状态不变。该功能不改变备份范围或升级/恢复流程。
+书签按 `shared / BOOKMARK_RESET / 书签 ID / 查询签名` 保存。`EhDB` 先取得书签锁，再由 `LocalFollowRepository` 在事务中写入下限，移除旧基线队列和书签全局游标。未读、检查时间及打开边界保留。重命名保留下限，查询条件变化会重建状态。
 
 ## 追更手动重置状态
 
-追更使用同表中的 `shared / LOCAL_FOLLOW_RESET / 标准化标签 / 固定中文查询签名`，重置功能不新增 schema 变更，当前 schema 为 17。`LocalBaselineResetPolicy` 由书签原策略改名而来，复用时间和同秒 GID 合并规则；追更、书签分别持有重置记录、基线队列与共享游标。`LocalFollowRepository.resetFollowBaselines()` 在同一数据库事务内读取追更列表，写入扫描下限并推进 `LOCAL_FOLLOW_OPEN`，删除未读明细、将计数设为精确零并清除旧错误；保留原检查时间，缺失状态以零检查时间补齐。`LocalUpdateGate` 防止重置与更新交错，设置页两个入口共用确认和执行反馈。
-
-追更扫描读取有效边界，写入继续使用原始内容历史；批量重置同时更新阅读分割线，同时移除追更更新卡片，保留阅读队列及检查时间。后续打开提交在事务中合并现有阅读边界、重置下限和页面顶部，避免边界倒退；书签打开规则不变。删除和替换导入通过统一清理方法删除被移除标签的重置状态，保留标签的重置状态继续有效。现有备份范围不变，重置状态与同步 checkpoint 一样不导出；新增恢复标签继续按原流程初始化。
+`resetFollowBaselines()` 按 `shared / LOCAL_FOLLOW_RESET / 标准化标签 / 固定中文查询签名` 保存下限。同时推进 `LOCAL_FOLLOW_OPEN`，清空追更未读、卡片、扫描缺口、旧队列和追更全局游标，计数归零并清除旧错误。保留已有检查时间，缺失状态补零。后续打开时取页面顶部、已有阅读边界和重置下限中的较新者，避免迟到响应撤销重置。
 
 ## 下载、JM 与登录
 
-新归档任务的恢复信息存于 `Settings` 的 SharedPreferences。字段调整必须覆盖暂停、继续、进程重启和完成导入。无保存 URL 的旧系统任务由 `LegacyArchiverDownloadCompleter` 处理，新下载器跳过而不是清理它们。
+### 下载分页与阅读
 
-新任务的 ZIP 与解压目录使用 GID/taskId 唯一命名，Settings 保存文件归属和待导入阶段；旧唯一标题文件继续使用，旧共享标题文件保留并要求独立重下。新旧归档共用全页导入执行器，按原图片文件名稳定排序；完整复制到临时目标后备份并替换同页所有旧扩展，失败尝试恢复旧页。全部页面及数据库提交成功后才通知完成和清理恢复记录；失败保留 ZIP，可重试本地导入。导入占用期间同 GID 普通下载等待，任务所有权校验防止迟到回调影响新任务。旧同名冲突集合先整组保存，避免迁移中断后误认共享文件归属。
+- [DownloadPaginationPolicy](../app/src/main/java/com/hippo/ehviewer/ui/scene/download/part/DownloadPaginationPolicy.java) 统一计算页码、适配器条数与双向位置映射。分页开启且当前列表超过 500 本才分页，其他页的位置返回 `-1`。`DownloadPaginationController` 同步指示器与每页条数，视图销毁时解绑。
+- 搜索和排序在副本上执行，结果回主线程后按当前 GID 过滤。增删先同步筛选副本并修正页码，再通知适配器。无筛选时保留管理器原列表。合并查询进度时只读现存目录，迟到回调排除已删项目。
+- `DownloadReadingQueue` 保存打开时的候选顺序，主线程复制候选元数据，后台检查文件，切换前再核实下载记录。`READING_QUEUE` 则保存最近阅读和进度。`ReadingQueueEligibility` 要求下载完成、`archiveUri` 为空且本地目录存在。外部归档和 `local-album:` 相册不会进入自动删除队列。
+- 普通和下载阅读器共用 [GLRootView](../app/src/main/java/com/hippo/lib/glview/view/GLRootView.java)。渲染线程在 `eglChooseConfig` 直接返回 `EGL_NOT_INITIALIZED` 时补一次初始化。刷新率控制见 `util/ReadingRefreshRate.java`。
+- [ImageDownloadTimeout](../app/src/main/java/com/hippo/ehviewer/spider/ImageDownloadTimeout.java) 为图片请求设置读超时，旧值 `0` 复用共享客户端。`DownloadTorrentManager.kt` 为 `.torrent` 后缀预留 UTF-8 字节，限制文件名为 255 字节。
 
-数据库导入沿用 EhDB 的同步锁，在读取当前映射后仅填补缺失或空下载目录映射，保留本机所有非空映射；不探测 SAF、不移动目录，不改变 schema 或已有备份范围。
+### 归档与下载恢复
 
-JM 使用独立内存 CookieJar，清除 EH 到 WebView 的 Cookie 同步拦截器并禁用缓存；不要为 JM 错误改动 EH 登录数据。API、网页选择器和 CDN 属于外部依赖，源码中存在这些实现不代表服务当前可用。
+新归档任务的恢复信息存于 `Settings` 的 SharedPreferences。字段调整必须覆盖暂停、继续、进程重启和完成导入。无保存 URL 的旧系统任务由 `LegacyArchiverDownloadCompleter` 处理，新下载器跳过这些任务并保留其记录。
 
-IGNEOUS 刷新使用应用共享网络配置，删除旧值后请求新值；空值和 `mystery` 都不可用。该操作无法保证解决代理或账号权限问题。
+新任务的 ZIP 与解压目录使用 GID/taskId 唯一命名，Settings 保存文件归属和待导入阶段。旧唯一标题文件继续使用，旧共享标题文件保留并要求独立重下。新旧归档共用全页导入执行器，按原图片文件名稳定排序。完整复制到临时目标后备份并替换同页所有旧扩展，失败尝试恢复旧页。全部页面及数据库提交成功后才通知完成和清理恢复记录。失败保留 ZIP，可重试本地导入。导入占用期间同 GID 普通下载等待，任务所有权校验防止迟到回调影响新任务。旧同名冲突集合先整组保存，避免迁移中断后误认共享文件归属。
+
+“恢复下载项”通过 `RestoreDownloadPreference` 依次读取文本、CBOR 和 `ComicInfo.xml` 的身份信息。`DownloadRestorePolicy` 按 GID 去重，每批最多 25 项。元数据补取失败可用目录名或 GID 继续恢复，取消则传播中断。`GalleryApiParser` 的跳过不可用项选项限于恢复，更新扫描仍严格校验。
+
+### 外部查询与登录
+
+JM 使用独立内存 CookieJar，清除 EH 到 WebView 的 Cookie 同步拦截器并禁用缓存。不要为 JM 错误改动 EH 登录数据。API、网页选择器和 CDN 的实际可用性需联网单独验证。
+
+IGNEOUS 刷新使用应用共享网络配置，删除旧值后请求新值。空值和 `mystery` 都不可用。该操作无法保证解决代理或账号权限问题。
 
 ## 上游同步
 
-2026-12-05 将上游 `2.0.2.7` 到 `2.0.2.9`（`ef6da25779321a78e95dbb83637478fe5a93cbf3`）的功能增量移植到 manbo v175。上游 `2.0.2.8` 引入的在线列表状态保存改动在目标标签已撤回，manbo 的 `ContentLayout` 与目标版本相同。后续同步以此标签和本地实际代码为起点。[上游版本差异](https://github.com/xiaojieonly/Ehviewer_CN_SXJ/compare/2.0.2.7...2.0.2.9)
+最近一次有记录的移植是 2026-12-05 的 [`2.0.2.7` 到 `2.0.2.9`](https://github.com/xiaojieonly/Ehviewer_CN_SXJ/compare/2.0.2.7...2.0.2.9)，对应本地 `de1a951`。这是下一次比对的起点。移植功能未必形成 Git 合并提交，不能只靠共同祖先判断进度。
 
-普通与下载阅读器共用 EGL 检查，渲染线程遇到 `EGL_NOT_INITIALIZED` 时补一次初始化。启动时先完成目录和数据库初始化及旧库合并，再恢复新旧归档任务。图片内容请求读取当前超时设置，复用 OkHttp 3.14.7 的连接池与每次请求的读超时。下载列表控制器统一同步页码、每页条数和指示器回调，视图销毁时解绑。种子文件名按 UTF-8 字节预算生成，字符串工具保留 Java 静态接口。采用 manbo 的更新入口、schema 17、Gradle 9.5.0 和 AGP 9.3.1。
+| 上游目标 | 当时记录的对象 | 已纳入和需要保留的差异 |
+| --- | --- | --- |
+| `2.0.2.9` | `ef6da25779321a78e95dbb83637478fe5a93cbf3` | 阅读器 EGL、归档恢复顺序、图片读超时、下载分页和种子文件名。`2.0.2.8` 的在线列表状态保存改动已在目标标签撤回，当时 `ContentLayout` 与目标一致 |
+| `2.0.2.7` | `b1eab7b4d7cced55490584e71bc3bf3bfc0d925d` | 下载恢复与 JNI 修复，保留本地导入筛选和更新扫描的严格解析。未引入未使用的后台任务骨架及目录时间工具 |
+| `2.0.2.6` | `dfe356244d234c91f2bf65af60903f80b407a838` | 表站图床内置地址与本地导入筛选。保留自定义 Hosts 优先级、IPv6、EX、DoH 及连续阅读逻辑 |
+| `2.0.2.5` | `c16c1d579808bf77aba3d61f0ee5a9d34273a28b` | LOCATION 迁移、下载控制器、本地相册与阅读刷新率。上游 schema 8 不能覆盖本地迁移链 |
 
-2026-11-09 增量移植 `2.0.2.7`（`b1eab7b4d7cced55490584e71bc3bf3bfc0d925d`）相对 `2.0.2.6` 的下载恢复与 JNI 修复，未创建上游合并提交。恢复入口依次解析文本、CBOR 和 ComicInfo，仅提取恢复身份；DownloadRestorePolicy 控制每批 25 项、失败继续、重复跳过及取消传播。GalleryApiParser 的跳过不可用项选项仅用于恢复，原默认入口和更新扫描继续严格解析。CBOR 的 tag 嵌套同样计入深度上限。既有本地导入筛选保持；未引入尚未使用的后台任务骨架及目录时间工具。schema 14、请求编号和本地身份保持不变。
+早期记录中，`2.0.2.4`（`e99590da6e69e3a8a37b847a8e3df3eb8f5cb22a`）对应本地合并 `e4fac386`，随后 `2.0.2.5` 经 `57c5788c` 和 `a73f92af` 合入。旧提交号仅供历史定位，当前克隆不一定包含这些对象。
 
-此前 2026-10-25 已移植上游 `2.0.2.6`（`dfe356244d234c91f2bf65af60903f80b407a838`）相对 `2.0.2.5`（`c16c1d579808bf77aba3d61f0ee5a9d34273a28b`）的全部适用功能更新，不代表上游当前最新版本。该次为局部移植，未创建上游合并提交；后续同步应同时核对上述两次移植范围和本地实际代码，不能仅凭 Git 共同祖先重复应用。本次保留本地版本、应用更新清单及发布链接。各阶段验证记录见根目录[变更记录](../说明.md)。
+下次同步按下列顺序处理。
 
-2026-10-25 的移植包含：`EhHosts` 将 `ehgt.org` 的三个内置 IPv4 更新为 `185.132.132.79`、`62.112.8.152`、`185.132.132.76`，沿用原 IPv6、自定义 Hosts 优先级、EX 和 DoH 逻辑；下载页新增“本地导入”筛选，按非空 `DownloadInfo.archiveUri` 选择外部归档和 `local-album:` 相册，在现有列表快照上筛选并保留主线程删除校验、分页和连续阅读保护。不增加字段、迁移或网络请求。
-
-Git 历史中的上次同步为：2026-10-11 从 `2.0.2.4`（`e99590da6e69e3a8a37b847a8e3df3eb8f5cb22a`，本地合并提交 `e4fac386`）同步至 `2.0.2.5`，形成以 `c16c1d57` 为第二父提交的合并提交 `57c5788c`，随后通过 `a73f92af` 合入；不能根据后一提交的旧分支名将基线误判为 `2.0.2.4`。
-
-上游新增 LOCATION 的 schema 8 不能覆盖同步前的本地 schema 13；该次迁移升级至 schema 14（当前为 17）。新库由 `GalleryTagsDao` 建立含 LOCATION 的表；旧库升级沿用原有 case 7–12，再由 case 13 调用 `GalleryTagsSchema.upgradeToV14()`，检查列存在后追加。`EhDB.importDB()` 使用同一升级入口，兼容已含 LOCATION 的上游备份；不重建追更、书签、阅读队列或下载表。
-
-下载页分页由纯 Java DownloadPaginationPolicy 统一计算：超过 500 本且开启分页时才分页，页码限制在当前有效范围，适配器数量与双向位置映射共用规则；其他页的条目不映射为当前页位置。下载增删（包括批量删除）先同步筛选副本并修正分页，再全量通知适配器，避免满页补位与单项删除通知冲突。搜索/排序执行器持有列表副本，结果在主线程按当前下载 GID 过滤；删除后的进度缓存与迟到回调也排除已移除项目；进度查询合并为单批在途请求，单次执行器完成后释放线程，只使用现存目录，不创建目录记录。无筛选的主线程回调保留管理器原列表，以保持新下载实时显示。连续阅读由主线程处理结束回调和复制候选元数据，后台仅检查文件，启动前主线程再次核对下载记录；销毁后的回调不再提交切换任务。自动删除规则不变，阅读文件的全生命周期保护未在此次改动中引入。
-
-下载页使用上游拆出的导入、批量操作、搜索、分页和选择控制器及 Kotlin 适配器，保留本地 `DownloadGalleryActivity` 连续阅读、队列快照和黄色已观看标记。点击和多选阅读共用本地入口，返回后刷新连续阅读经过的下载进度并使用分页控制器的同一缓存。相册复制到下载目录，保留 `local-album:` 导入标识；和外部归档一样，不进入本地自动删除阅读队列。上游阅读刷新率应用于普通和下载阅读器，Android 11 以下不显示设置。
-
-保留本地身份、更新清单和构建配置，未迁移上游 README 下载链接及历史公告、版本号和生成器 class 二进制；已删除的 `GalleryListTagsSyncTask` 不恢复。生成器源码只追加 LOCATION 定义，仍不得直接运行旧生成任务。
-
-后续合并须保留 manbo 身份与更新入口、固定 Debug 签名、追更与书签规则、阅读队列、JM、IGNEOUS 和旧归档任务兼容。请求编号中 `METHOD_SCAN_SUBSCRIPTIONS = 29`、`METHOD_GET_EDIT_COMMENT = 30`；修改分发后运行 `EhClientMethodTest`。
+1. 先确认目标标签和对象，分别比对上次目标到新目标、上次目标到当前分支的差异。早期合并与验证细节见[按日期记录](../说明.md)。
+2. 逐项核对 manbo 包身份、固定签名、更新清单和发布入口、构建配置、数据库迁移、追更与书签、阅读队列、JM、IGNEOUS、旧归档兼容。不要覆盖本地 README、恢复已删除的 `GalleryListTagsSyncTask` 或引入生成器二进制。
+3. 按[验证矩阵](build.md#测试与回放)回归请求编号、解析、存量数据和本地功能。记录实际移植范围、保留差异、目标对象和仍未验证的路径。

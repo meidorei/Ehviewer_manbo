@@ -1,18 +1,22 @@
-EhViewer manbo is an Android client fork based on EhViewer_CN_SXJ, with gallery browsing, search, favorites and downloads, plus local update tracking and reading management.
+EhViewer manbo is an Android client based on EhViewer_CN_SXJ for browsing, searching, saving and downloading galleries.
 
-Features:
-• Follow tags locally and import or export follow tags as JSON.
-• Check saved searches across pages and mark shared unread gallery IDs as read across bookmarks.
-• Show matching bookmark tags in online gallery lists and cloud favorites, fetching missing API tags as needed.
-• Run global Chinese scans or individual checks, with pause, resume and stop controls.
-• Keep reading boundaries for follows and bookmarks, and a manual marker on the home list.
-• Add Chinese search conditions automatically and look up JM metadata.
+Follows and bookmarks
+• Long-press a tag to follow it locally. Import and export followed tags as JSON.
+• Browse unread galleries from all your follows in one list. Each gallery appears once, with all the tags that still mark it as unread.
+• Save searches as bookmarks and check for updates across multiple pages. Opening a bookmark also clears matching unread galleries from other bookmarks.
+• See matching bookmark tags in online lists and cloud favorites. The app fetches missing tag data as needed.
+• Check follows and bookmarks together with a global Chinese-language scan, or check them individually. Pause, resume or stop a scan.
+• Follows and bookmarks keep every unread gallery ID found. Badges show 20+ above twenty entries. A separate notice flags gaps in follow scans.
+
+Reading and downloads
+• Keep a reading marker for each follow and bookmark, and set a manual marker on the home list.
 • Track recent reading and page progress for completed in-app downloads.
-• Page through downloads and continue reading in the filter and sort order captured when opening a gallery.
-• Import local image folders by copying them into the download directory for offline reading.
+• Browse downloads by page and keep reading in the filter and sort order captured when you open a gallery.
+• Import local image folders by copying images to the download directory for offline reading.
+• Pause and resume new archive downloads, then import them on completion. Restore eligible entries from existing download folders.
 • Choose a reading refresh rate on Android 11 and later.
-• Pause, resume and import new archive downloads.
+• Automatically add a Chinese language filter to searches and look up JM metadata.
 
-Bookmark badges display 20+ above twenty unread entries while retaining all unread gallery IDs. Local follows retain up to 21 unread entries. Automatic deletion in the reading queue is off by default; enabling it permanently deletes local downloads evicted from the queue.
+Automatic deletion in the reading queue is off by default. If you enable it, the app permanently deletes the entire local download folder for each gallery evicted from the queue.
 
-Local follows do not require server subscriptions. Site access still depends on network conditions and account permissions. See the repository README for project origins and documentation.
+Local follows work independently of server subscriptions. Site access still depends on network conditions and account permissions. See the repository README for project origins and the user guide.

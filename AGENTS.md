@@ -9,7 +9,7 @@
 - 功能与使用说明看[使用指南](docs/usage.md)。实现、数据库、备份恢复和上游合并看[架构与数据](docs/architecture.md)。涉及追更、书签、分页、未读或阅读边界时同看[扫描机制](docs/scanning.md)。
 - Gradle、APK、设备、签名、隐私采集、样本脱敏或提交打包，先看[开发与构建](docs/build.md)相应章节。构建和真机异常另查[排错与限制](docs/troubleshooting.md)。
 - 整理书库时按[项目技能](.codex/skills/organize-ehviewer-v3/organize-ehviewer-skill-mega/SKILL.md)操作。维护技能只用合成样本，不读取真实书库或操作手机。
-- 整理文档或查历史时从[文档索引](docs/README.md)和[变更记录](说明.md)定位对应部分。保留 `docs/archive`、`feedauthor` 的历史原文、第三方文档及许可证。
+- 接手项目先看[维护交接](docs/handoff.md)。整理文档或查历史时从[文档索引](docs/README.md)和[变更记录](说明.md)定位对应部分。保留 `docs/archive`、`feedauthor` 的历史原文、第三方文档及许可证。
 
 ## 实现与数据保护
 

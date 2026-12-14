@@ -2,66 +2,52 @@
 
 ![应用图标](fastlane/metadata/android/en-US/images/icon.png)
 
-基于 EhViewer_CN_SXJ 的 Android 客户端分支，在浏览、搜索、收藏和下载功能上，增加本地追更、书签未读、阅读边界、阅读队列和 JM 资料查询。
+基于 [EhViewer_CN_SXJ](https://github.com/xiaojieonly/Ehviewer_CN_SXJ) 的 Android 客户端分支。支持浏览、搜索、收藏和下载画廊，可以在本机跟踪标签和保存的搜索，集中查看未读更新，并按下载列表顺序连续阅读。
 
-[下载发布版本](https://github.com/meidorei/Ehviewer_manbo/releases) · [使用指南](docs/usage.md) · [开发与构建](docs/build.md) · [常见问题](docs/troubleshooting.md) · [全部文档](docs/README.md)
+[下载发布版本](https://github.com/meidorei/Ehviewer_manbo/releases) · [使用指南](docs/usage.md) · [常见问题](docs/troubleshooting.md) · [维护交接](docs/handoff.md) · [全部文档](docs/README.md)
 
-## 主要功能
+## 开始使用
 
-| 功能 | 说明 |
+1. 长按标签选择**追更**。要保存一组搜索条件，先执行搜索，再打开右侧**书签栏**点“+”。新条目从加入时开始统计。
+2. 在追更栏或书签栏点刷新，选**全局中文扫描**可同时检查两栏。也能逐标签、逐书签或只检查一个书签，任务支持暂停、继续和停止。
+3. 在追更栏点**追更更新**查看未读。合著作品只列一次，卡片显示仍未读的来源。打开作者列表后，只清除该作者在进入前已有的未读。成功显示完整详情后，这本漫画在所有追更标签下都标为已读。
+
+追更和书签都保留全部已发现的未读画廊 ID（GID）。超过 20 本时角标显示 `20+`。如果扫描未覆盖到上次进度，追更更新页会单独提示。[清空、重置与已读范围](docs/usage.md#未读数字和联动已读)
+
+| 想做什么 | 入口与注意事项 |
 | --- | --- |
-| 本地追更 | 长按标签添加，不依赖服务器订阅；支持更新计数、管理和 JSON 导入导出 |
-| 追更更新页 | 从追更栏进入，集中查看各标签当前的未读漫画，同一本合并显示，打开详情同步扣数 |
-| 书签更新 | 检查保存的搜索条件，连续翻页记录新增画廊；相同 GID 在多个书签间联动已读 |
-| 书签命中标签 | 在线漫画列表和云收藏展示命中的书签标签；缺少完整标签时按需补取 |
-| 更新任务 | 支持全局中文扫描、逐项检查和单书签检查，可暂停、继续、停止 |
-| 阅读边界 | 追更和书签显示“上次更新到这”；首页有可手动重置的独立分割线 |
-| 自动中文条件 | 普通浏览可自动追加中文语言条件，已有正向语言条件时保留原条件 |
-| 阅读队列 | 记录应用内完整下载的最近阅读与页码；可选择自动删除超出容量的本地下载 |
-| JM 号查询 | 输入编号或支持的链接，查询标题、封面、作者、标签和章节等资料 |
-| 归档下载 | 新下载器支持暂停、继续和完成导入，并兼容升级前的旧系统下载任务 |
-| 本地相册导入 | 在下载页选择图片文件夹，复制到应用下载目录并离线阅读 |
-| 阅读刷新率 | Android 11 及以上可设置系统默认、最高或指定刷新率 |
+| 在列表里找命中的书签标签 | [在线列表与云收藏](docs/usage.md#在线列表书签标签标记)会标出匹配的标签。组合查询只命中一部分也可能显示 |
+| 找回上次浏览位置 | [追更和书签分割线](docs/usage.md#列表分割线)记录上次成功打开的位置，首页标记由自己重置 |
+| 调整搜索语言或查 JM 资料 | [自动追加中文](docs/usage.md#自动追加中文)保留已有正向语言条件。[JM 号查询](docs/usage.md#jm登录和应用更新)支持编号和作品链接 |
+| 离线阅读 | [下载与阅读队列](docs/usage.md#阅读队列与下载)支持分页、连续阅读、归档续传、本地相册导入和页码记录。Android 11 起可选阅读刷新率 |
+| 换机或恢复下载 | [备份与恢复](docs/usage.md#备份与恢复)区分追更 JSON、数据库备份和从已有文件恢复下载项 |
 
-本地追更与书签均保留全部已发现的未读明细，角标超过 20 条显示 `20+`。阅读队列的自动删除默认关闭，开启后会永久删除被淘汰漫画的本地下载目录。详见[使用指南](docs/usage.md)。
+**阅读队列自动删除默认关闭。** 开启后，超过容量的旧漫画会连同整个本地下载目录一起永久删除。只想移除队列记录时选“移出阅读队列”。
 
 ## 当前版本
 
-以下为 2026-12-05 核对的本机源码配置。
+2026-12-14 核对了 [应用配置](app/build.gradle) 和 [数据库版本](app/src/main/java/com/hippo/ehviewer/dao/DaoMaster.java)。
 
-| 项目 | 当前值 |
+| 项目 | 源码配置 |
 | --- | --- |
-| Android 最低版本 | Android 6.0（API 23） |
+| 系统要求 | Android 6.0（API 23）及以上 |
 | 本机维护变体 | `appReleaseDebug` |
 | Debug applicationId | `com.ehviewer.manbo.debug` |
 | versionName / Debug versionCode | `175 / 175` |
 | 数据库 schema | `17` |
 
-Debug v175 整合上游 2.0.2.9 的阅读器、下载分页、图片读超时和种子文件名修复。本地安装包位于 `app/build/outputs/apk/appRelease/debug/app-appRelease-debug.apk`。[整合与验证记录](说明.md#2026-12-05-整合上游-2029-与-debug-v175)
+[Debug v175](说明.md#2026-12-05-整合上游-2029-与-debug-v175) 整合了上游 `2.0.2.9` 的阅读器、下载分页、图片读超时和种子文件名修复。[Debug v174](说明.md#2026-12-05-修复追更计数与扫描基线) 修复追更漏计、跨站已读和书签角标。[v174 历史安装包](https://github.com/meidorei/Ehviewer_manbo/releases/download/v174/EhViewer-manbo-v174-debug.apk)
 
-Debug v174 修复追更漏计、跨站已读和书签角标。APK 位于 `app/build/outputs/apk/appRelease/debug/app-appRelease-debug.apk`。[下载 v174 APK](https://github.com/meidorei/Ehviewer_manbo/releases/download/v174/EhViewer-manbo-v174-debug.apk) · [本次记录](说明.md#2026-12-05-修复追更计数与扫描基线)
+可下载版本以 [GitHub Releases](https://github.com/meidorei/Ehviewer_manbo/releases) 的实际附件为准。应用内“检查更新”读取独立的更新清单。源码版本、清单和手机上的安装包可能不同，详见[版本核对方法](docs/troubleshooting.md#为什么检查更新和发布页显示的版本不同)。
 
-Debug v173 的追更栏和追更更新页共用未读记录，合著漫画按来源清除未读。APK 固定输出为 `app/build/outputs/apk/appRelease/debug/app-appRelease-debug.apk`。[当次变更记录](说明.md#2026-12-04-发布-debug-v173)
+## 开发与交接
 
-Debug v172 包含追更汇总补存旧未读和作者追更分割线修复。APK 固定输出为 `app/build/outputs/apk/appRelease/debug/app-appRelease-debug.apk`。[当次变更记录](说明.md#2026-11-30-构建-debug-v172)
-
-2026-11-18 已构建并核验 Debug v171。APK 输出为 `app/build/outputs/apk/appRelease/debug/app-appRelease-debug.apk`，沿用固定 Debug 签名。版本、四种 ABI 和签名均核验通过。未运行单元测试或安装到手机。[当次变更记录](说明.md#2026-11-18-在新环境构建-debug-v171)
-
-2026-11-10 源码新增追更更新页，数据库增量升级至 schema 15。此轮不产出 APK，应用版本仍为 170；下述 2026-11-09 APK 不包含此功能。[功能说明](docs/usage.md#追更更新漫画页)
-
-2026-11-09 的 Debug v170 移植上游 2.0.2.7 的下载恢复兼容及 JNI 修复；APK 输出为 `app/build/outputs/apk/appRelease/debug/app-appRelease-debug.apk`。Java/Kotlin 与四种 ABI 原生编译、APK 包名/版本及固定签名核验通过；276 项测试通过，2 项既有 schema 测试跳过。未安装手机，未做真机恢复验收。[变更记录](说明.md)
-
-2026-10-25 功能合入阶段的 appReleaseDebug 编译及 35 项相关测试通过；交付阶段完成代码审查、打包安装，未重复运行单元测试。图床联网及菜单真机交互尚未验收。
-
-## 开始使用与开发
-
-- 使用者：从发布页获取所需 APK，按照[使用指南](docs/usage.md)添加追更、管理书签和阅读队列。
-- 开发者：先阅读[开发与构建](docs/build.md)，完成 JDK、SDK 和固定签名预检，再执行 `:app:assembleAppReleaseDebug`。
-- 维护更新算法：[扫描与未读机制](docs/scanning.md)说明分页、checkpoint、全局游标和提交边界。
-- 排查问题：[常见问题](docs/troubleshooting.md)区分基线、计数、网络、安装和测试环境问题。
+- 首次接手先读[维护交接](docs/handoff.md)，了解构建前提、近期验证范围和待验收事项。项目约定见 [AGENTS.md](AGENTS.md)。
+- 改动前从[架构与数据](docs/architecture.md)定位代码。追更、书签、翻页和阅读边界另见[扫描与未读机制](docs/scanning.md)。
+- 编译、测试、签名核验和 USB 覆盖安装按[开发与构建](docs/build.md)操作。历史产物、测试结果与限制见[变更与验证记录](说明.md)。
 
 ## 来源与许可
 
-本分支基于 [xiaojieonly/Ehviewer_CN_SXJ](https://github.com/xiaojieonly/Ehviewer_CN_SXJ)，项目起源于 seven332/EhViewer。当前源码已迁移上游标签 [2.0.2.6](https://github.com/xiaojieonly/Ehviewer_CN_SXJ/releases/tag/2.0.2.6)（`dfe35624`）的适用更新，包括表站图床内置地址修复和下载页“本地导入”筛选；编译、测试及 APK 交付状态见[变更记录](说明.md)。
+项目起源于 seven332/EhViewer。本分支最近一次记录的[上游移植](docs/architecture.md#上游同步)以 `2.0.2.9` 为目标，保留 manbo 的应用身份、更新入口和本地功能。
 
-项目许可证见 [LICENSE](LICENSE)，版权声明见 [NOTICE](NOTICE)。第三方组件保留各自许可证；上游公告、鸣谢及支持资料见 [feedauthor 文档索引](feedauthor/README.md)。
+项目许可证见 [LICENSE](LICENSE)，版权声明见 [NOTICE](NOTICE)。第三方组件保留各自许可证。历年公告、鸣谢及支持资料见[上游资料索引](feedauthor/README.md)。
