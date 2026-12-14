@@ -104,6 +104,8 @@
                 style="@style/Widget.Design.FloatingActionButton.Mini"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:contentDescription="@string/select_all"
+                app:ensureMinTouchTargetSize="true"
                 app:backgroundTint="?attr/widgetColorThemeAccent"
                 app:srcCompat="@drawable/v_check_all_dark_x24" />
 
@@ -111,6 +113,8 @@
                 style="@style/Widget.Design.FloatingActionButton.Mini"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:contentDescription="@string/download_start_selected"
+                app:ensureMinTouchTargetSize="true"
                 app:backgroundTint="?attr/widgetColorThemeAccent"
                 app:srcCompat="@drawable/v_play_dark_x24" />
 
@@ -118,6 +122,8 @@
                 style="@style/Widget.Design.FloatingActionButton.Mini"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:contentDescription="@string/download_stop_selected"
+                app:ensureMinTouchTargetSize="true"
                 app:backgroundTint="?attr/widgetColorThemeAccent"
                 app:srcCompat="@drawable/v_pause_dark_x24" />
 
@@ -125,6 +131,8 @@
                 style="@style/Widget.Design.FloatingActionButton.Mini"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:contentDescription="@string/delete"
+                app:ensureMinTouchTargetSize="true"
                 app:backgroundTint="?attr/widgetColorThemeAccent"
                 app:srcCompat="@drawable/v_delete_dark_x24" />
 
@@ -132,12 +140,16 @@
                 style="@style/Widget.Design.FloatingActionButton.Mini"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:contentDescription="@string/download_move_dialog_title"
+                app:ensureMinTouchTargetSize="true"
                 app:backgroundTint="?attr/widgetColorThemeAccent"
                 app:srcCompat="@drawable/v_folder_move_dark_x24" />
 
             <com.google.android.material.floatingactionbutton.FloatingActionButton
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:contentDescription="@string/random_gallery"
+                app:ensureMinTouchTargetSize="true"
                 android:scaleX="-1"
                 app:srcCompat="@drawable/v_random_dark_x24"
                 app:backgroundTint="?attr/widgetColorThemeAccent"
@@ -146,13 +158,18 @@
             <com.google.android.material.floatingactionbutton.FloatingActionButton
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:contentDescription="@string/download_drag_enable"
+                app:ensureMinTouchTargetSize="true"
                 app:srcCompat="@drawable/v_mobile_hand_left_off_x24"
                 app:backgroundTint="?attr/widgetColorThemeAccent"
                 style="@style/Widget.Design.FloatingActionButton.Mini"/>
 
+            <include layout="@layout/fab_more_actions" />
+
             <com.google.android.material.floatingactionbutton.FloatingActionButton
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:contentDescription="@string/download_select_items"
                 app:backgroundTint="?attr/widgetColorThemePrimary"
                 style="@style/Widget.Design.FloatingActionButton"/>
 

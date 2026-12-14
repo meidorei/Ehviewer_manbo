@@ -18,8 +18,6 @@ package com.hippo.ehviewer.ui.scene.gallery.list;
 
 import android.content.res.Resources;
 import android.graphics.drawable.Drawable;
-import android.os.Handler;
-import android.os.Looper;
 import android.text.TextUtils;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -44,6 +42,7 @@ import com.hippo.ehviewer.client.EhUtils;
 import com.hippo.ehviewer.client.data.GalleryInfo;
 import com.hippo.ehviewer.download.DownloadManager;
 import com.hippo.ehviewer.ui.scene.TransitionNameFactory;
+import com.hippo.ehviewer.widget.CategoryLabel;
 import com.hippo.ehviewer.widget.SimpleRatingView;
 import com.hippo.ehviewer.widget.BookmarkTagGroup;
 import com.hippo.ehviewer.widget.TileThumbNew;
@@ -56,8 +55,6 @@ import java.lang.annotation.RetentionPolicy;
 import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
-
-import com.hippo.ehviewer.spider.SpiderQueen;
 
 abstract class GalleryAdapterNew extends RecyclerView.Adapter<GalleryAdapterNew.GalleryHolder> {
 
@@ -79,7 +76,6 @@ abstract class GalleryAdapterNew extends RecyclerView.Adapter<GalleryAdapterNew.
     private MarginItemDecoration mGirdDecoration;
     private final int mListThumbWidth;
     private final int mListThumbHeight;
-    private final boolean showReadProgress;
     private int mType = TYPE_INVALID;
     private boolean mShowFavourite;
     private OnThumbItemClickListener myOnThumbItemClickListener;
@@ -87,13 +83,11 @@ abstract class GalleryAdapterNew extends RecyclerView.Adapter<GalleryAdapterNew.
     private DownloadManager mDownloadManager;
 
     private final ExecutorService executor;
-    private final Handler handler = new Handler(Looper.getMainLooper());
 
 
     public GalleryAdapterNew(@NonNull LayoutInflater inflater, @NonNull Resources resources,
-                             @NonNull RecyclerView recyclerView, int type, boolean showFavourited, ExecutorService executor, boolean showReadProgress) {
+                             @NonNull RecyclerView recyclerView, int type, boolean showFavourited, ExecutorService executor) {
         this.executor = executor;
-        this.showReadProgress = showReadProgress;
         mInflater = inflater;
         mResources = resources;
         mRecyclerView = recyclerView;
@@ -229,6 +223,7 @@ abstract class GalleryAdapterNew extends RecyclerView.Adapter<GalleryAdapterNew.
     public void onBindViewHolder(GalleryAdapterNew.GalleryHolder holder, int position) {
         GalleryInfo gi = getDataAt(position);
         bindBookmarkTagMarkers(holder, gi);
+        GalleryPageLabel.bind(holder.pages, gi, executor);
         if (null == gi) {
             return;
         }
@@ -239,41 +234,11 @@ abstract class GalleryAdapterNew extends RecyclerView.Adapter<GalleryAdapterNew.
                 holder.thumb.load(EhCacheKeyFactory.getThumbKey(gi.gid), gi.thumb);
                 holder.title.setText(EhUtils.getSuitableTitle(gi));
                 holder.uploader.setText(gi.uploader);
-                if(!Settings.getShowGalleryRating()){
-                    holder.rating.setVisibility(View.INVISIBLE);
-                }else {
-                    holder.rating.setRating(gi.rating);
-                }
+                holder.rating.setVisibility(Settings.getShowGalleryRating() ? View.VISIBLE : View.GONE);
+                holder.rating.setRating(gi.rating);
 
-                TextView category = holder.category;
-                String newCategoryText = EhUtils.getCategory(gi.category);
-                if (!newCategoryText.equals(category.getText().toString())) {
-                    category.setText(newCategoryText);
-                    category.setBackgroundColor(EhUtils.getCategoryColor(gi.category));
-                }
+                CategoryLabel.bind(holder.category, gi.category);
                 holder.posted.setText(gi.posted);
-                if (gi.pages == 0 || !Settings.getShowGalleryPages()) {
-                    holder.pages.setText(null);
-                    holder.pages.setVisibility(View.GONE);
-                } else {
-                    if (showReadProgress){
-                        executor.submit(()->{
-                            int startPage = SpiderQueen.findStartPage(mInflater.getContext(), gi);
-                            handler.post(()->{
-                                String text;
-                                if (startPage > 0) {
-                                    text = startPage + 1 + "/" + gi.pages + "P";
-                                    holder.pages.setText(text);
-                                } else {
-                                    text = "0/" + gi.pages + "P";
-                                    holder.pages.setText(text);
-                                }
-                            });
-                        });
-                    }
-                    holder.pages.setText(new StringBuffer(gi.pages + "P"));
-                    holder.pages.setVisibility(View.VISIBLE);
-                }
                 if (TextUtils.isEmpty(gi.simpleLanguage)) {
                     holder.simpleLanguage.setText(null);
                     holder.simpleLanguage.setVisibility(View.GONE);
@@ -307,6 +272,7 @@ abstract class GalleryAdapterNew extends RecyclerView.Adapter<GalleryAdapterNew.
     @Override
     public void onViewRecycled(@NonNull GalleryHolder holder) {
         bindBookmarkTagMarkers(holder, null);
+        GalleryPageLabel.clear(holder.pages);
         super.onViewRecycled(holder);
     }
 

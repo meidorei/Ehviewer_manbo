@@ -1,0 +1,3 @@
+interface:
+  display_name: "EhViewer 界面开发参考（MD3）"
+  short_description: "为 EhViewer 的局部界面开发和评审提供适用于 XML 与 View 的 MD3 参考"

@@ -28,6 +28,7 @@
 
             <ImageView
                 android:id="@+id/search_menu"
+            android:contentDescription="@string/gallery_menu_title"
                 android:layout_width="48dp"
                 android:layout_height="48dp"
                 android:layout_gravity="left|center_vertical"
@@ -47,6 +48,7 @@
 
             <ImageView
                 android:id="@+id/search_action"
+            android:contentDescription="@string/search"
                 android:layout_width="48dp"
                 android:layout_height="48dp"
                 android:layout_gravity="right|center_vertical"

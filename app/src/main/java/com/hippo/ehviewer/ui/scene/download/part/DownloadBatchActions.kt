@@ -19,10 +19,8 @@ import android.app.Activity
 import android.content.Context
 import android.content.DialogInterface
 import android.content.Intent
-import android.content.res.Resources
 import android.os.AsyncTask
 import androidx.appcompat.app.AlertDialog
-import androidx.core.content.res.ResourcesCompat
 import com.google.android.material.floatingactionbutton.FloatingActionButton
 import com.hippo.app.CheckBoxDialogBuilder
 import com.hippo.ehviewer.EhApplication
@@ -66,8 +64,6 @@ class DownloadBatchActions(private val mHost: Host) {
         fun onClickPrimaryFab(view: FabLayout?, fab: FloatingActionButton?)
 
         fun readDownload(position: Int)
-
-        val resources: Resources?
 
         fun getString(resId: Int): String?
 
@@ -202,29 +198,15 @@ class DownloadBatchActions(private val mHost: Host) {
     fun setDragEnable(fab: FloatingActionButton) {
         DownloadAdapter.DRAG_ENABLE = !DownloadAdapter.DRAG_ENABLE
         Settings.setDragDownloadGallery(DownloadAdapter.DRAG_ENABLE)
-        val context: Context = mHost.eHContext ?: return
-        if (DownloadAdapter.DRAG_ENABLE) {
-            fab.setImageDrawable(
-                mHost.resources?.let {
-                    ResourcesCompat.getDrawable(
-                        it,
-                        R.drawable.v_mobile_hand_left_x24,
-                        context.theme
-                    )
-                }
-            )
-        } else {
-            fab.setImageDrawable(
-                mHost.resources?.let {
-                    ResourcesCompat.getDrawable(
-                        it,
-                        R.drawable.v_mobile_hand_left_off_x24,
-                        context.theme
-                    )
-                }
-            )
-        }
-        //        mDragDropManager.cancelDrag(dragEnable);
+        bindDragAction(fab)
+    }
+
+    fun bindDragAction(fab: FloatingActionButton) {
+        val enabled = DownloadAdapter.DRAG_ENABLE
+        fab.setImageResource(if (enabled) R.drawable.v_mobile_hand_left_x24 else R.drawable.v_mobile_hand_left_off_x24)
+        fab.contentDescription = fab.context.getString(
+            if (enabled) R.string.download_drag_disable else R.string.download_drag_enable
+        )
     }
 
     fun viewRandom() {

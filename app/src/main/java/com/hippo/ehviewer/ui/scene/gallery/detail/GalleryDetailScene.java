@@ -110,6 +110,7 @@ import com.hippo.ehviewer.ui.scene.gallery.list.GalleryListSceneDialog;
 import com.hippo.ehviewer.ui.scene.history.HistoryScene;
 import com.hippo.ehviewer.util.ClipboardUtil;
 import com.hippo.ehviewer.widget.ArchiverDownloadProgress;
+import com.hippo.ehviewer.widget.CategoryLabel;
 import com.hippo.ehviewer.widget.GalleryRatingBar;
 import com.hippo.lib.yorozuya.AssertUtils;
 import com.hippo.lib.yorozuya.IOUtils;
@@ -969,8 +970,7 @@ public class GalleryDetailScene extends BaseScene implements View.OnClickListene
             mThumb.load(EhCacheKeyFactory.getThumbKey(gi.gid), gi.thumb);
             mTitle.setText(EhUtils.getSuitableTitle(gi));
             mUploader.setText(gi.uploader);
-            mCategory.setText(EhUtils.getCategory(gi.category));
-            mCategory.setTextColor(EhUtils.getCategoryColor(gi.category));
+        CategoryLabel.bind(mCategory, gi.category);
             updateDownloadText();
         }
     }
@@ -1030,8 +1030,7 @@ public class GalleryDetailScene extends BaseScene implements View.OnClickListene
 
         mTitle.setText(EhUtils.getSuitableTitle(gd));
         mUploader.setText(gd.uploader);
-        mCategory.setText(EhUtils.getCategory(gd.category));
-        mCategory.setTextColor(EhUtils.getCategoryColor(gd.category));
+        CategoryLabel.bind(mCategory, gd.category);
         updateDownloadText();
 
         mLanguage.setText(gd.language);

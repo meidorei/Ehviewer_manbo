@@ -39,6 +39,7 @@
         android:id="@+id/fab_layout"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
+        android:paddingTop="@dimen/gallery_padding_top_search_bar"
         android:paddingRight="@dimen/corner_fab_margin"
         android:paddingBottom="@dimen/corner_fab_margin">
 
@@ -46,6 +47,8 @@
             style="@style/Widget.Design.FloatingActionButton.Mini"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:contentDescription="@string/go_to"
+            app:ensureMinTouchTargetSize="true"
             app:backgroundTint="?attr/widgetColorThemeAccent"
             app:srcCompat="@drawable/v_go_to_dark_x24" />
 
@@ -53,6 +56,8 @@
             style="@style/Widget.Design.FloatingActionButton.Mini"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:contentDescription="@string/refresh"
+            app:ensureMinTouchTargetSize="true"
             app:backgroundTint="?attr/widgetColorThemeAccent"
             app:srcCompat="@drawable/v_refresh_dark_x24" />
 
@@ -60,6 +65,8 @@
             style="@style/Widget.Design.FloatingActionButton.Mini"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:contentDescription="@string/download"
+            app:ensureMinTouchTargetSize="true"
             android:visibility="gone"
             app:backgroundTint="?attr/widgetColorThemeAccent"
             app:srcCompat="@drawable/v_download_dark_x24" />
@@ -68,6 +75,8 @@
             style="@style/Widget.Design.FloatingActionButton.Mini"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:contentDescription="@string/delete"
+            app:ensureMinTouchTargetSize="true"
             android:visibility="gone"
             app:backgroundTint="?attr/widgetColorThemeAccent"
             app:srcCompat="@drawable/v_delete_dark_x24" />
@@ -76,6 +85,8 @@
             style="@style/Widget.Design.FloatingActionButton.Mini"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:contentDescription="@string/move_favorites_dialog_title"
+            app:ensureMinTouchTargetSize="true"
             android:visibility="gone"
             app:backgroundTint="?attr/widgetColorThemeAccent"
             app:srcCompat="@drawable/v_folder_move_dark_x24" />
@@ -84,6 +95,8 @@
             style="@style/Widget.Design.FloatingActionButton.Mini"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:contentDescription="@string/random_favorite"
+            app:ensureMinTouchTargetSize="true"
             app:backgroundTint="?attr/widgetColorThemeAccent"
             app:srcCompat="@drawable/v_random_dark_x24" />
 
@@ -91,6 +104,8 @@
             style="@style/Widget.Design.FloatingActionButton.Mini"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:contentDescription="@string/random_gallery"
+            app:ensureMinTouchTargetSize="true"
             android:scaleX="-1"
             app:backgroundTint="?attr/widgetColorThemeAccent"
             app:srcCompat="@drawable/v_random_dark_x24" />
@@ -99,6 +114,8 @@
             style="@style/Widget.Design.FloatingActionButton.Mini"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:contentDescription="@string/download_sort_list"
+            app:ensureMinTouchTargetSize="true"
             app:backgroundTint="?attr/widgetColorThemeAccent"
             app:srcCompat="@drawable/ic_twotone_sort_24" />
 
@@ -106,15 +123,19 @@
             style="@style/Widget.Design.FloatingActionButton.Mini"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:contentDescription="@string/select_all"
+            app:ensureMinTouchTargetSize="true"
             android:visibility="gone"
             app:backgroundTint="?attr/widgetColorThemeAccent"
             app:srcCompat="@drawable/v_check_dark_x24" />
 
+        <include layout="@layout/fab_more_actions" />
 
         <com.google.android.material.floatingactionbutton.FloatingActionButton
             style="@style/Widget.Design.FloatingActionButton"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:contentDescription="@string/abc_action_menu_overflow_description"
             app:backgroundTint="?attr/widgetColorThemePrimary" />
 
     </com.hippo.widget.FabLayout>

@@ -2,6 +2,7 @@ package com.hippo.ehviewer.ui.scene.download.part;
 
 import static org.junit.Assert.*;
 import com.hippo.ehviewer.dao.DownloadInfo;
+import com.hippo.ehviewer.reader.ReadingQueueSnapshot;
 import java.util.Arrays;
 import java.util.List;
 import java.util.HashSet;
@@ -9,6 +10,26 @@ import java.util.Set;
 import org.junit.Test;
 
 public class DownloadListPolicyTest {
+    private ReadingQueueSnapshot.Progress watched(int page, int total) {
+        return ReadingQueueSnapshot.from(Arrays.asList(
+                new ReadingQueueSnapshot.Entry(1L, page, total))).get(1L);
+    }
+
+    @Test public void resumePositionUsesOneBasedPagesAndHidesInvalidHeaders() {
+        assertEquals("1/12", DownloadListPolicy.resumeText(0, 12, null));
+        assertEquals("12/12", DownloadListPolicy.resumeText(11, 12, null));
+        assertNull(DownloadListPolicy.resumeText(-1, 12, null));
+        assertNull(DownloadListPolicy.resumeText(0, 0, null));
+        assertNull(DownloadListPolicy.resumeText(12, 12, null));
+    }
+
+    @Test public void onlyAnExactWatchedProgressMatchHidesTheResumePosition() {
+        assertNull(DownloadListPolicy.resumeText(5, 12, watched(6, 12)));
+        assertEquals("1/12", DownloadListPolicy.resumeText(0, 12, watched(6, 12)));
+        assertEquals("6/14", DownloadListPolicy.resumeText(5, 14, watched(6, 12)));
+        assertEquals("6/12", DownloadListPolicy.resumeText(5, 12, watched(0, 0)));
+    }
+
     private DownloadInfo info(long gid) {
         return new DownloadInfo(gid);
     }

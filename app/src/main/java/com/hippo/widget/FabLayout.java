@@ -25,6 +25,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.animation.Interpolator;
 import androidx.annotation.NonNull;
+import androidx.appcompat.widget.PopupMenu;
 import com.google.android.material.floatingactionbutton.FloatingActionButton;
 import com.hippo.ehviewer.R;
 import com.hippo.lib.yorozuya.AnimationUtils;
@@ -48,6 +49,9 @@ public class FabLayout extends ViewGroup implements View.OnClickListener {
     private boolean mAutoCancel = true;
     private boolean mHidePrimaryFab = false;
     private float mMainFabCenterY = -1f;
+    private FabMenuPolicy mMenu;
+    private View mMoreFab;
+    private boolean mMoreBesidePrimary;
 
     private OnExpandListener mOnExpandListener;
     private OnClickFabListener mOnClickFabListener;
@@ -85,6 +89,20 @@ public class FabLayout extends ViewGroup implements View.OnClickListener {
         super.addView(child, index, params);
     }
 
+    @Override
+    protected void onFinishInflate() {
+        super.onFinishInflate();
+        // Only menus with a More button immediately before the primary FAB opt in.
+        View more = getSecondaryFabAt(getSecondaryFabCount() - 1);
+        if (more != null && more.getId() == R.id.fab_more_actions) {
+            mMoreFab = more;
+            mMenu = new FabMenuPolicy();
+            for (int i = 0; i < getSecondaryFabCount() - 1; i++) {
+                mMenu.setAvailable(i, getChildAt(i).getVisibility() != GONE);
+            }
+        }
+    }
+
     public FloatingActionButton getPrimaryFab() {
         View v = getChildAt(getChildCount() - 1);
         if (v == null) {
@@ -107,15 +125,21 @@ public class FabLayout extends ViewGroup implements View.OnClickListener {
 
     public void setSecondaryFabVisibilityAt(int index, boolean visible) {
         View fab = getSecondaryFabAt(index);
-        if (fab != null) {
-            if (visible && fab.getVisibility() == View.GONE) {
-                fab.animate().cancel();
-                fab.setVisibility(mExpanded ? View.VISIBLE : View.INVISIBLE);
-            } else if (!visible && fab.getVisibility() != View.GONE) {
-                fab.animate().cancel();
-                fab.setVisibility(View.GONE);
-            }
+        if (fab == null || fab == mMoreFab) return;
+        if (mMenu != null) {
+            mMenu.setAvailable(index, visible);
+            requestLayout();
+        } else {
+            setFabVisible(fab, visible);
         }
+    }
+
+    private void setFabVisible(View fab, boolean visible) {
+        if (visible == (fab.getVisibility() != GONE)) return;
+        fab.animate().cancel();
+        fab.setTranslationY(0f);
+        fab.setAlpha(1f);
+        fab.setVisibility(visible ? (mExpanded ? VISIBLE : INVISIBLE) : GONE);
     }
 
     @Override
@@ -128,11 +152,15 @@ public class FabLayout extends ViewGroup implements View.OnClickListener {
         int width = MeasureSpec.getSize(widthMeasureSpec);
         int height = MeasureSpec.getSize(heightMeasureSpec);
 
-        int childWidthMeasureSpec = MeasureSpec.makeMeasureSpec(
-                width - getPaddingLeft() - getPaddingRight(), MeasureSpec.AT_MOST);
-        int childHeightMeasureSpec = MeasureSpec.makeMeasureSpec(
-                height - getPaddingTop() - getPaddingBottom(), MeasureSpec.AT_MOST);
-        measureChildren(childWidthMeasureSpec, childHeightMeasureSpec);
+        if (mMenu != null) {
+            int available = height - getPaddingTop() - getPaddingBottom() - mFabSize - mIntervalPrimary;
+            mMoreBesidePrimary = mMenu.layout(available, mFabMiniSize, mIntervalSecondary) == 0;
+            for (int i = 0; i < getSecondaryFabCount() - 1; i++) {
+                setFabVisible(getChildAt(i), mMenu.isDirect(i));
+            }
+            setFabVisible(mMoreFab, mMenu.hasOverflow());
+        }
+        measureChildren(widthMeasureSpec, heightMeasureSpec);
 
         setMeasuredDimension(width, height);
     }
@@ -161,6 +189,9 @@ public class FabLayout extends ViewGroup implements View.OnClickListener {
                 bottom -= mFabSize + mIntervalPrimary;
                 centerX = layoutRight - (childWidth / 2);
                 mMainFabCenterY = layoutBottom - (childHeight / 2f);
+            } else if (child == mMoreFab && mMoreBesidePrimary) {
+                layoutBottom = Math.round(mMainFabCenterY + childHeight / 2f);
+                layoutRight = centerX - mFabSize / 2 - mIntervalSecondary + (childWidth - mFabMiniSize) / 2;
             } else {
                 layoutBottom = bottom + ((childHeight - mFabMiniSize) / 2);
                 layoutRight = centerX + (childWidth / 2);
@@ -367,6 +398,22 @@ public class FabLayout extends ViewGroup implements View.OnClickListener {
                 }).start();
     }
 
+    private void showMoreActions() {
+        PopupMenu popup = new PopupMenu(getContext(), mMoreFab);
+        for (int i = 0; i < getSecondaryFabCount() - 1; i++) {
+            if (mMenu.isInOverflow(i)) {
+                popup.getMenu().add(0, i + 1, i, getChildAt(i).getContentDescription());
+            }
+        }
+        popup.setOnMenuItemClickListener(item -> {
+            int index = item.getItemId() - 1;
+            if (!mExpanded || mOnClickFabListener == null || !mMenu.isInOverflow(index)) return false;
+            mOnClickFabListener.onClickSecondaryFab(this, getSecondaryFabAt(index), index);
+            return true;
+        });
+        popup.show();
+    }
+
     @Override
     public void onClick(View v) {
         if (this == v) {
@@ -375,6 +422,8 @@ public class FabLayout extends ViewGroup implements View.OnClickListener {
             int position = indexOfChild(v);
             if (position == getChildCount() - 1) {
                 mOnClickFabListener.onClickPrimaryFab(this, (FloatingActionButton) v);
+            } else if (v == mMoreFab && mExpanded) {
+                showMoreActions();
             } else if (position >= 0 && mExpanded) {
                 mOnClickFabListener.onClickSecondaryFab(this, (FloatingActionButton) v, position);
             }

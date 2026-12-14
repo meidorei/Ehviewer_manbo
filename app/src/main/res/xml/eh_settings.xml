@@ -113,7 +113,14 @@
         app:entryValues="@array/list_mode_entry_values" />
 
     <com.hippo.preference.SwitchPreference
+        android:defaultValue="false"
+        android:key="show_gallery_pages"
+        android:summary="@string/settings_eh_show_gallery_pages_summary"
+        android:title="@string/settings_eh_show_gallery_pages" />
+
+    <com.hippo.preference.SwitchPreference
         android:defaultValue="true"
+        android:dependency="show_gallery_pages"
         android:key="show_read_progress"
         android:summary="@string/settings_eh_list_show_read_progress_summary"
         android:title="@string/settings_eh_list_show_read_progress" />
@@ -164,12 +171,6 @@
         android:key="show_jpn_title"
         android:summary="@string/settings_eh_show_jpn_title_summary"
         android:title="@string/settings_eh_show_jpn_title" />
-
-    <com.hippo.preference.SwitchPreference
-        android:defaultValue="false"
-        android:key="show_gallery_pages"
-        android:summary="@string/settings_eh_show_gallery_pages_summary"
-        android:title="@string/settings_eh_show_gallery_pages" />
 
     <com.hippo.preference.SwitchPreference
         android:defaultValue="true"

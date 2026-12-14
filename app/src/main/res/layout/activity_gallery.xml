@@ -75,11 +75,13 @@
 
         <ImageView
             android:id="@+id/auto_transfer"
-            android:layout_width="45dp"
-            android:layout_height="45dp"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
             android:layout_marginEnd="16dp"
             android:layout_marginBottom="12dp"
-            android:importantForAccessibility="no"
+            android:contentDescription="@string/auto_transfer_start"
+            android:focusable="true"
+            android:padding="2dp"
             android:visibility="invisible"
             android:layout_gravity="end"
             android:src="@drawable/ic_start_play_24" />

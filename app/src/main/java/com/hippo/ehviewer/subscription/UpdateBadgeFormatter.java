@@ -5,7 +5,6 @@ import android.text.Spannable;
 import android.text.SpannableString;
 import android.text.style.ForegroundColorSpan;
 import android.view.View;
-import android.view.ViewGroup;
 import android.widget.TextView;
 
 import androidx.core.content.ContextCompat;
@@ -63,11 +62,10 @@ public final class UpdateBadgeFormatter {
                             TextView labelView, TextView detailView,
                             String name, String badge, String detail) {
         Presentation presentation = present(name, badge, detail);
-        ViewGroup.LayoutParams countLayoutParams = countView.getLayoutParams();
-        countLayoutParams.width = presentation.diagnostic
-                ? ViewGroup.LayoutParams.WRAP_CONTENT
-                : context.getResources().getDimensionPixelSize(R.dimen.update_badge_count_width);
-        countView.setLayoutParams(countLayoutParams);
+        // Keep count columns aligned at the current font scale. Longer diagnostics may expand.
+        int minimum = context.getResources().getDimensionPixelSize(R.dimen.update_badge_count_width);
+        int badgeWidth = (int) Math.ceil(countView.getPaint().measureText("20+"));
+        countView.setMinWidth(Math.max(minimum, badgeWidth));
         countView.setText(presentation.count);
         indicatorView.setText(presentation.indicator);
         indicatorView.setTextColor(presentation.hasNewContent

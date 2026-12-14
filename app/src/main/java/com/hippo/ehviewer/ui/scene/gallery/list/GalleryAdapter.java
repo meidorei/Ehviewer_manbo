@@ -19,13 +19,10 @@ package com.hippo.ehviewer.ui.scene.gallery.list;
 import android.annotation.SuppressLint;
 import android.content.res.Resources;
 import android.graphics.drawable.Drawable;
-import android.os.Handler;
-import android.os.Looper;
 import android.text.TextUtils;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.TextView;
 import androidx.annotation.IntDef;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -43,6 +40,7 @@ import com.hippo.ehviewer.client.data.GalleryInfo;
 import com.hippo.ehviewer.download.DownloadManager;
 import com.hippo.ehviewer.ui.scene.GalleryHolder;
 import com.hippo.ehviewer.ui.scene.TransitionNameFactory;
+import com.hippo.ehviewer.widget.CategoryLabel;
 import com.hippo.ehviewer.widget.TileThumb;
 import com.hippo.widget.recyclerview.AutoStaggeredGridLayoutManager;
 import com.hippo.lib.yorozuya.ViewUtils;
@@ -51,8 +49,6 @@ import java.lang.annotation.RetentionPolicy;
 import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
-
-import com.hippo.ehviewer.spider.SpiderQueen;
 
 abstract class GalleryAdapter extends RecyclerView.Adapter<GalleryHolder> {
 
@@ -79,10 +75,9 @@ abstract class GalleryAdapter extends RecyclerView.Adapter<GalleryHolder> {
     private final DownloadManager mDownloadManager;
 
     private final ExecutorService executor;
-    private final Handler handler = new Handler(Looper.getMainLooper());
 
     public GalleryAdapter(@NonNull LayoutInflater inflater, @NonNull Resources resources,
-            @NonNull RecyclerView recyclerView, int type, boolean showFavourited,ExecutorService executor) {
+            @NonNull RecyclerView recyclerView, int type, boolean showFavourited, ExecutorService executor) {
         this.executor = executor;
         mInflater = inflater;
         mResources = resources;
@@ -175,6 +170,7 @@ abstract class GalleryAdapter extends RecyclerView.Adapter<GalleryHolder> {
             lp.width = mListThumbWidth;
             lp.height = mListThumbHeight;
             holder.thumb.setLayoutParams(lp);
+            holder.itemView.findViewById(R.id.gallery_text_info).setMinimumHeight(mListThumbHeight);
         }
 
         return holder;
@@ -219,6 +215,7 @@ abstract class GalleryAdapter extends RecyclerView.Adapter<GalleryHolder> {
     @Override
     public void onViewRecycled(@NonNull GalleryHolder holder) {
         bindBookmarkTagMarkers(holder, null);
+        GalleryPageLabel.clear(holder.pages);
         super.onViewRecycled(holder);
     }
 
@@ -226,6 +223,7 @@ abstract class GalleryAdapter extends RecyclerView.Adapter<GalleryHolder> {
     public void onBindViewHolder(@NonNull GalleryHolder holder, int position) {
         GalleryInfo gi = getDataAt(position);
         bindBookmarkTagMarkers(holder, gi);
+        GalleryPageLabel.bind(holder.pages, gi, executor);
         if (null == gi) {
             return;
         }
@@ -236,34 +234,10 @@ abstract class GalleryAdapter extends RecyclerView.Adapter<GalleryHolder> {
                 holder.thumb.load(EhCacheKeyFactory.getThumbKey(gi.gid), gi.thumb);
                 holder.title.setText(EhUtils.getSuitableTitle(gi));
                 holder.uploader.setText(gi.uploader);
+                holder.rating.setVisibility(Settings.getShowGalleryRating() ? View.VISIBLE : View.GONE);
                 holder.rating.setRating(gi.rating);
-                TextView category = holder.category;
-                String newCategoryText = EhUtils.getCategory(gi.category);
-                if (!newCategoryText.equals(category.getText().toString())) {
-                    category.setText(newCategoryText);
-                    category.setBackgroundColor(EhUtils.getCategoryColor(gi.category));
-                }
+                CategoryLabel.bind(holder.category, gi.category);
                 holder.posted.setText(gi.posted);
-                if (gi.pages == 0 || !Settings.getShowGalleryPages()) {
-                    holder.pages.setText(null);
-                    holder.pages.setVisibility(View.GONE);
-                } else {
-                    executor.submit(()->{
-                        int startPage = SpiderQueen.findStartPage(mInflater.getContext(), gi);
-                        handler.post(()->{
-                            String text;
-                            if (startPage > 0) {
-                                text = startPage + 1 + "/" + gi.pages + "P";
-                                holder.pages.setText(text);
-                            } else {
-                                text = "0/" + gi.pages + "P";
-                                holder.pages.setText(text);
-                            }
-                        });
-                    });
-                    holder.pages.setText(new StringBuffer(gi.pages + "P"));
-                    holder.pages.setVisibility(View.VISIBLE);
-                }
                 if (TextUtils.isEmpty(gi.simpleLanguage)) {
                     holder.simpleLanguage.setText(null);
                     holder.simpleLanguage.setVisibility(View.GONE);

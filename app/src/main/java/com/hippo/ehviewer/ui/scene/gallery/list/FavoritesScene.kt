@@ -41,7 +41,6 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.widget.Toolbar
-import androidx.core.view.get
 import androidx.drawerlayout.widget.DrawerLayout
 import androidx.recyclerview.widget.DividerItemDecoration
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -749,6 +748,9 @@ class FavoritesScene : BaseScene(), EasyRecyclerView.OnItemClickListener,
     }
 
     override fun onExpand(expanded: Boolean) {
+        mFabLayout?.primaryFab?.contentDescription = getString(
+            if (expanded) android.R.string.cancel else androidx.appcompat.R.string.abc_action_menu_overflow_description
+        )
         if (expanded) {
             mActionFabDrawable!!.setDelete(ANIMATE_TIME)
         } else {
@@ -962,7 +964,7 @@ class FavoritesScene : BaseScene(), EasyRecyclerView.OnItemClickListener,
             }
 
             8 -> {
-                selectAll(view, fab)
+                selectAll()
             }
         }
     }
@@ -1005,19 +1007,24 @@ class FavoritesScene : BaseScene(), EasyRecyclerView.OnItemClickListener,
         }
     }
 
-    private fun selectAll(view: FabLayout, fab: FloatingActionButton?) {
+    private fun selectAll() {
         if (mRecyclerView != null && !mSearchMode) {
             if (!mRecyclerView!!.isInCustomChoice()) {
                 mRecyclerView!!.intoCustomChoiceMode()
             }
         }
         if (checkedAll()) {
-            fab?.setImageResource(R.drawable.v_check_dark_x24)
             mRecyclerView!!.outOfCustomChoiceMode()
         } else {
-            fab?.setImageResource(R.drawable.v_check_all_dark_x24)
             mRecyclerView!!.checkAll()
+            bindSelectAllAction(checkedAll())
         }
+    }
+
+    private fun bindSelectAllAction(allSelected: Boolean) {
+        val fab = mFabLayout?.getSecondaryFabAt(8) ?: return
+        fab.setImageResource(if (allSelected) R.drawable.v_check_all_dark_x24 else R.drawable.v_check_dark_x24)
+        fab.contentDescription = getString(if (allSelected) R.string.deselect_all else R.string.select_all)
     }
 
     private fun checkedAll(): Boolean {
@@ -1049,8 +1056,7 @@ class FavoritesScene : BaseScene(), EasyRecyclerView.OnItemClickListener,
             showNormalFabs()
             mFabLayout!!.setAutoCancel(true)
             mFabLayout!!.setExpanded(false)
-            val fabB = mFabLayout!!.get(8) as FloatingActionButton
-            fabB.setImageResource(R.drawable.v_check_dark_x24)
+            bindSelectAllAction(false)
         }
         if (mHelper != null) {
             mHelper!!.setRefreshLayoutEnable(true)
@@ -1071,13 +1077,7 @@ class FavoritesScene : BaseScene(), EasyRecyclerView.OnItemClickListener,
         if (view.getCheckedItemCount() == 0) {
             view.outOfCustomChoiceMode()
         } else {
-            if (mAdapter != null && view.getCheckedItemCount() < mAdapter!!.getItemCount()) {
-                val fabB = mFabLayout!!.get(8) as FloatingActionButton
-                fabB.setImageResource(R.drawable.v_check_dark_x24)
-            }else{
-                val fabB = mFabLayout!!.get(8) as FloatingActionButton
-                fabB.setImageResource(R.drawable.v_check_all_dark_x24)
-            }
+            bindSelectAllAction(checkedAll())
         }
     }
 

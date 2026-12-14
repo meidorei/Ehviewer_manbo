@@ -46,12 +46,15 @@
         android:id="@+id/fab_layout"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
+        android:paddingTop="@dimen/gallery_padding_top_search_bar"
         android:paddingRight="@dimen/corner_fab_margin"
         android:paddingBottom="@dimen/corner_fab_margin">
 
         <com.google.android.material.floatingactionbutton.FloatingActionButton
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:contentDescription="@string/multi_tag_search_enable"
+            app:ensureMinTouchTargetSize="true"
             android:id="@+id/tag_filter"
             app:srcCompat="@drawable/ic_baseline_filter_none_24"
             app:backgroundTint="?attr/widgetColorThemeAccent"
@@ -60,6 +63,8 @@
         <com.google.android.material.floatingactionbutton.FloatingActionButton
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:contentDescription="@string/go_to"
+            app:ensureMinTouchTargetSize="true"
             app:srcCompat="@drawable/v_go_to_dark_x24"
             app:backgroundTint="?attr/widgetColorThemeAccent"
             style="@style/Widget.Design.FloatingActionButton.Mini"/>
@@ -67,6 +72,8 @@
         <com.google.android.material.floatingactionbutton.FloatingActionButton
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:contentDescription="@string/refresh"
+            app:ensureMinTouchTargetSize="true"
             app:srcCompat="@drawable/v_refresh_dark_x24"
             app:backgroundTint="?attr/widgetColorThemeAccent"
             style="@style/Widget.Design.FloatingActionButton.Mini"/>
@@ -74,6 +81,8 @@
         <com.google.android.material.floatingactionbutton.FloatingActionButton
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:contentDescription="@string/random_gallery"
+            app:ensureMinTouchTargetSize="true"
             android:scaleX="-1"
             app:srcCompat="@drawable/v_random_dark_x24"
             app:backgroundTint="?attr/widgetColorThemeAccent"
@@ -83,16 +92,19 @@
             android:id="@+id/home_boundary_reset"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            app:ensureMinTouchTargetSize="true"
             android:contentDescription="@string/home_boundary_reset_action"
             android:visibility="gone"
             app:srcCompat="@drawable/v_home_boundary_dark_x24"
             app:backgroundTint="?attr/widgetColorThemeAccent"
             style="@style/Widget.Design.FloatingActionButton.Mini"/>
 
+        <include layout="@layout/fab_more_actions" />
 
         <com.google.android.material.floatingactionbutton.FloatingActionButton
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:contentDescription="@string/abc_action_menu_overflow_description"
             app:backgroundTint="?attr/widgetColorThemePrimary"
             style="@style/Widget.Design.FloatingActionButton"/>
 
@@ -107,6 +119,7 @@
 
         <com.google.android.material.floatingactionbutton.FloatingActionButton
             android:id="@+id/search_fab"
+            android:contentDescription="@string/search"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             app:srcCompat="@drawable/v_magnify_dark_x24"

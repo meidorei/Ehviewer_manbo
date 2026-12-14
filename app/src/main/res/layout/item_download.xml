@@ -27,164 +27,165 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="horizontal">
-        <RelativeLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content">
 
-            <com.hippo.ehviewer.widget.FixedThumb
-                android:id="@+id/thumb"
-                android:layout_width="@dimen/gallery_list_thumb_width"
-                android:layout_height="@dimen/gallery_list_thumb_height"
-                app:retryType="longClick"
-                app:minAspect="0.333"
-                app:maxAspect="1.333"/>
+        <com.hippo.ehviewer.widget.FixedThumb
+            android:id="@+id/thumb"
+            android:layout_width="@dimen/gallery_list_thumb_width"
+            android:layout_height="@dimen/gallery_list_thumb_height"
+            app:retryType="longClick"
+            app:minAspect="0.333"
+            app:maxAspect="1.333" />
 
+        <LinearLayout
+            android:id="@+id/download_content"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical"
+            android:paddingStart="8dp"
+            android:paddingTop="4dp"
+            android:paddingEnd="4dp">
 
             <TextView
                 android:id="@+id/title"
                 style="@style/CardTitle"
-                android:layout_width="wrap_content"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_alignParentTop="true"
-                android:layout_marginLeft="8dp"
-                android:layout_marginRight="8dp"
-                android:layout_marginTop="4dp"
-                android:layout_toRightOf="@id/thumb"/>
+                android:layout_marginEnd="4dp" />
 
             <TextView
                 android:id="@+id/uploader"
                 style="@style/CardMessage"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_alignLeft="@id/title"
-                android:layout_below="@id/title"
-                android:layout_marginTop="2dp"/>
-
-            <com.hippo.ehviewer.widget.SimpleRatingView
-                android:id="@+id/rating"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_alignLeft="@id/title"
-                android:layout_below="@id/uploader"
-                android:layout_marginTop="2dp"/>
-
-            <LinearLayout
-                android:id="@+id/download_metadata"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_alignBottom="@id/thumb"
-                android:layout_marginLeft="8dp"
-                android:layout_marginRight="4dp"
-                android:layout_marginBottom="8dp"
-                android:layout_toLeftOf="@+id/actions"
-                android:layout_toRightOf="@id/thumb"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
+                android:layout_marginTop="2dp" />
 
-                <TextView
-                    android:id="@+id/category"
-                    style="@style/CardMessage"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:paddingBottom="2dp"
-                    android:paddingLeft="8dp"
-                    android:paddingRight="8dp"
-                    android:paddingTop="2dp"
-                    android:textAllCaps="true"
-                    android:textColor="@android:color/white" />
+            <Space
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1" />
 
-                <TextView
-                    android:id="@+id/watched"
-                    style="@style/CardMessage"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginLeft="2dp"
-                    android:background="@color/yellow_800"
-                    android:paddingBottom="2dp"
-                    android:paddingLeft="8dp"
-                    android:paddingRight="8dp"
-                    android:paddingTop="2dp"
-                    android:text="@string/download_watched"
-                    android:textAllCaps="true"
-                    android:textColor="@color/black"
-                    android:visibility="gone" />
-
-                <TextView
-                    android:id="@+id/read_progress"
-                    style="@style/ReadProgress"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:paddingBottom="2dp"
-                    android:paddingLeft="8dp"
-                    android:paddingRight="8dp"
-                    android:paddingTop="2dp"
-                    android:textAllCaps="true" />
-
-            </LinearLayout>
-
-            <FrameLayout
-                android:id="@id/actions"
-                android:layout_width="wrap_content"
+            <com.google.android.flexbox.FlexboxLayout
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_alignBottom="@+id/thumb"
-                android:layout_alignParentRight="true"
-                android:paddingRight="8dp">
+                android:layout_marginTop="2dp"
+                android:layout_marginEnd="4dp"
+                app:alignItems="center"
+                app:flexWrap="wrap"
+                app:justifyContent="space_between">
 
-                <ImageView
-                    android:id="@+id/start"
-                    android:layout_width="40dp"
-                    android:layout_height="40dp"
-                    android:padding="8dp"
-                    android:layout_marginRight="8dp"
-                    app:srcCompat="@drawable/v_play_x24"/>
+                <com.hippo.ehviewer.widget.SimpleRatingView
+                    android:id="@+id/rating"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content" />
 
-                <ImageView
-                    android:id="@+id/stop"
-                    android:layout_width="40dp"
-                    android:layout_height="40dp"
-                    android:padding="8dp"
-                    app:srcCompat="@drawable/v_pause_x24"/>
+                <TextView
+                    android:id="@+id/state"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textColor="?attr/textColorThemeAccent" />
 
-            </FrameLayout>
+                <TextView
+                    android:id="@+id/percent"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textSize="@dimen/text_super_small" />
 
-            <TextView
-                android:id="@+id/state"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_above="@id/actions"
-                android:layout_marginBottom="4dp"
-                android:layout_alignParentRight="true"
-                android:paddingRight="16dp"
-                android:textColor="?attr/textColorThemeAccent"/>
+                <TextView
+                    android:id="@+id/speed"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textSize="@dimen/text_super_small" />
+
+            </com.google.android.flexbox.FlexboxLayout>
 
             <ProgressBar
                 android:id="@+id/progress_bar"
                 style="?android:attr/progressBarStyleHorizontal"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_alignLeft="@id/title"
-                android:layout_marginRight="8dp"
-                android:layout_above="@id/actions"
-                android:indeterminate="false"/>
+                android:layout_marginEnd="4dp"
+                android:indeterminate="false" />
 
-            <TextView
-                android:id="@+id/percent"
-                android:layout_width="wrap_content"
+            <LinearLayout
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_above="@id/progress_bar"
-                android:layout_alignLeft="@id/title"
-                android:textSize="@dimen/text_super_small"/>
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
 
-            <TextView
-                android:id="@+id/speed"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_above="@id/progress_bar"
-                android:layout_alignParentRight="true"
-                android:layout_marginRight="8dp"
-                android:textSize="@dimen/text_super_small"/>
+                <com.google.android.flexbox.FlexboxLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    app:alignItems="center"
+                    app:flexWrap="wrap">
 
-        </RelativeLayout>
+                    <TextView
+                        android:id="@+id/category"
+                        style="@style/CardMessage"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="4dp"
+                        android:layout_marginBottom="2dp"
+                        android:paddingStart="8dp"
+                        android:paddingTop="2dp"
+                        android:paddingEnd="8dp"
+                        android:paddingBottom="2dp"
+                        android:textAllCaps="true" />
 
+                    <TextView
+                        android:id="@+id/watched"
+                        style="@style/CardMessage"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="4dp"
+                        android:layout_marginBottom="2dp"
+                        android:background="@color/yellow_800"
+                        android:paddingStart="8dp"
+                        android:paddingTop="2dp"
+                        android:paddingEnd="8dp"
+                        android:paddingBottom="2dp"
+                        android:singleLine="false"
+                        android:maxLines="3"
+                        android:textColor="@color/black"
+                        android:visibility="gone" />
+
+                    <TextView
+                        android:id="@+id/read_progress"
+                        style="@style/ReadProgress"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:maxLines="2"
+                        android:singleLine="false"
+                        android:visibility="gone" />
+
+                </com.google.android.flexbox.FlexboxLayout>
+
+                <FrameLayout
+                    android:id="@+id/actions"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp">
+
+                    <ImageView
+                        android:id="@+id/start"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:background="?attr/selectableItemBackgroundBorderless"
+                        android:contentDescription="@string/download"
+                        android:padding="12dp"
+                        app:srcCompat="@drawable/v_play_x24" />
+
+                    <ImageView
+                        android:id="@+id/stop"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:background="?attr/selectableItemBackgroundBorderless"
+                        android:contentDescription="@string/stop_downloading"
+                        android:padding="12dp"
+                        app:srcCompat="@drawable/v_pause_x24" />
+
+                </FrameLayout>
+            </LinearLayout>
+        </LinearLayout>
     </LinearLayout>
 </androidx.cardview.widget.CardView>

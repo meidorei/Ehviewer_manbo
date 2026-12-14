@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<com.google.android.material.floatingactionbutton.FloatingActionButton
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/fab_more_actions"
+    style="@style/Widget.Design.FloatingActionButton.Mini"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:contentDescription="@string/abc_action_menu_overflow_description"
+    android:visibility="gone"
+    app:backgroundTint="?attr/widgetColorThemeAccent"
+    app:ensureMinTouchTargetSize="true"
+    app:srcCompat="@drawable/v_dots_vertical_secondary_dark_x24" />

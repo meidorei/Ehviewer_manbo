@@ -247,7 +247,6 @@ public final class GalleryListScene extends BaseScene
 
     private static final long ANIMATE_TIME = 300L;
 
-    private boolean showReadProgress = false;
     private boolean filterOpen = false;
     private final List<String> filterTagList = new ArrayList<>();
 
@@ -534,11 +533,9 @@ public final class GalleryListScene extends BaseScene
     }
 
     private void updateHomeBoundaryAction() {
-        if (mHomeBoundaryFab == null) return;
+        if (mHomeBoundaryFab == null || mFabLayout == null) return;
         boolean home = FeedNavigationPolicy.canResetHome(mFeedSourceContext, mUrlBuilder);
-        mHomeBoundaryFab.setVisibility(home
-                ? mFabLayout != null && mFabLayout.isExpanded() ? View.VISIBLE : View.INVISIBLE
-                : View.GONE);
+        mFabLayout.setSecondaryFabVisibilityAt(mFabLayout.indexOfChild(mHomeBoundaryFab), home);
         if (mFeedBoundaryDecoration != null) {
             mFeedBoundaryDecoration.setLabel(getString(home
                     ? R.string.home_boundary_marker : R.string.last_update_marker));
@@ -712,7 +709,6 @@ public final class GalleryListScene extends BaseScene
         } else {
             onRestore(savedInstanceState);
         }
-        showReadProgress = Settings.getShowReadProgress();
     }
 
     public void onInit() {
@@ -2070,6 +2066,8 @@ public final class GalleryListScene extends BaseScene
         if (null == mFloatingActionButton) {
             return;
         }
+        mFloatingActionButton.setContentDescription(getString(open
+                ? R.string.multi_tag_search_disable : R.string.multi_tag_search_enable));
         if (!open) {
             mFloatingActionButton.setImageResource(R.drawable.ic_baseline_filter_none_24);
             filterTagList.clear();
@@ -2121,6 +2119,8 @@ public final class GalleryListScene extends BaseScene
             return;
         }
 
+        mFabLayout.getPrimaryFab().setContentDescription(getString(expanded
+                ? android.R.string.cancel : androidx.appcompat.R.string.abc_action_menu_overflow_description));
         if (expanded) {
             setDrawerLockMode(DrawerLayout.LOCK_MODE_LOCKED_CLOSED, Gravity.LEFT);
             setDrawerLockMode(DrawerLayout.LOCK_MODE_LOCKED_CLOSED, Gravity.RIGHT);
@@ -2417,6 +2417,8 @@ public final class GalleryListScene extends BaseScene
             return;
         }
 
+        searchBar.setRightIconDescription(newState == SearchBar.STATE_NORMAL
+                ? R.string.search : androidx.appcompat.R.string.abc_searchview_description_clear);
         switch (oldState) {
             default:
             case SearchBar.STATE_NORMAL:
@@ -2720,7 +2722,7 @@ public final class GalleryListScene extends BaseScene
 
         public GalleryListAdapter(@NonNull LayoutInflater inflater,
                                   @NonNull Resources resources, @NonNull RecyclerView recyclerView, int type) {
-            super(inflater, resources, recyclerView, type, true, executorService, showReadProgress);
+            super(inflater, resources, recyclerView, type, true, executorService);
         }
 
         @Override

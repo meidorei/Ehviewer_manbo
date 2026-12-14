@@ -42,6 +42,7 @@ import com.hippo.ehviewer.ui.DownloadGalleryActivity;
 import com.hippo.ehviewer.ui.GalleryActivity;
 import com.hippo.ehviewer.ui.scene.ToolbarScene;
 import com.hippo.ehviewer.ui.scene.TransitionNameFactory;
+import com.hippo.ehviewer.widget.CategoryLabel;
 import com.hippo.ehviewer.widget.SimpleRatingView;
 import com.hippo.ripple.Ripple;
 import com.hippo.util.DrawableManager;
@@ -364,6 +365,7 @@ public class ReadingQueueScene extends ToolbarScene implements
             lp.width = thumbWidth;
             lp.height = thumbHeight;
             holder.thumb.setLayoutParams(lp);
+            holder.itemView.findViewById(R.id.gallery_text_info).setMinimumHeight(thumbHeight);
             return holder;
         }
 
@@ -374,11 +376,7 @@ public class ReadingQueueScene extends ToolbarScene implements
             holder.title.setText(EhUtils.getSuitableTitle(info));
             holder.uploader.setText(info.uploader);
             holder.rating.setRating(info.rating);
-            String categoryText = EhUtils.getCategory(info.category);
-            if (!categoryText.equals(holder.category.getText())) {
-                holder.category.setText(categoryText);
-                holder.category.setBackgroundColor(EhUtils.getCategoryColor(info.category));
-            }
+            CategoryLabel.bind(holder.category, info.category);
             holder.posted.setText(info.posted);
             holder.language.setText(info.simpleLanguage);
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {

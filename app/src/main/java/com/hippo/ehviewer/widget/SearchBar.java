@@ -313,6 +313,10 @@ public class SearchBar extends CardView implements View.OnClickListener,
         mActionButton.setImageDrawable(drawable);
     }
 
+    public void setRightIconDescription(int resId) {
+        mActionButton.setContentDescription(getContext().getString(resId));
+    }
+
     public void setLeftIconVisibility(int visibility) {
         mMenuButton.setVisibility(visibility);
     }
@@ -330,6 +334,10 @@ public class SearchBar extends CardView implements View.OnClickListener,
 
     public void setIsComeFromDownload(boolean isComeFromDownload){
         this.isComeFromDownload = isComeFromDownload;
+        // In the download search dialog this icon is only a decoration.
+        mMenuButton.setClickable(!isComeFromDownload);
+        mMenuButton.setImportantForAccessibility(isComeFromDownload
+                ? IMPORTANT_FOR_ACCESSIBILITY_NO : IMPORTANT_FOR_ACCESSIBILITY_AUTO);
     }
 
     private void applySearch() {
@@ -395,6 +403,10 @@ public class SearchBar extends CardView implements View.OnClickListener,
         if (mState != state) {
             int oldState = mState;
             mState = state;
+            if (!isComeFromDownload) {
+                mMenuButton.setContentDescription(getContext().getString(state == STATE_NORMAL
+                        ? R.string.gallery_menu_title : androidx.appcompat.R.string.abc_action_bar_up_description));
+            }
 
             switch (oldState) {
                 default:

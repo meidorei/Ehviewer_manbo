@@ -44,8 +44,7 @@ import com.hippo.ehviewer.EhDB
 import com.hippo.ehviewer.R
 import com.hippo.ehviewer.Settings
 import com.hippo.ehviewer.client.EhCacheKeyFactory
-import com.hippo.ehviewer.client.EhUtils.getCategory
-import com.hippo.ehviewer.client.EhUtils.getCategoryColor
+import com.hippo.ehviewer.client.EhUtils.BG_COLOR_GAME_CG
 import com.hippo.ehviewer.client.EhUtils.getSuitableTitle
 import com.hippo.ehviewer.dao.DownloadInfo
 import com.hippo.ehviewer.download.DownloadManager
@@ -61,6 +60,7 @@ import com.hippo.ehviewer.ui.scene.download.DownloadsScene
 import com.hippo.ehviewer.ui.scene.download.part.DownloadAdapter.DownloadHolder
 import com.hippo.ehviewer.ui.scene.gallery.detail.GalleryDetailScene
 import com.hippo.ehviewer.ui.scene.gallery.list.EnterGalleryDetailTransaction
+import com.hippo.ehviewer.widget.CategoryLabel
 import com.hippo.ehviewer.widget.SimpleRatingView
 import com.hippo.lib.yorozuya.AssertUtils
 import com.hippo.lib.yorozuya.FileUtils
@@ -166,6 +166,7 @@ class DownloadAdapter(scene: DownloadsScene, callback: DownloadAdapterCallback) 
         lp.width = mListThumbWidth
         lp.height = mListThumbHeight
         holder.thumb.setLayoutParams(lp)
+        holder.itemView.findViewById<View>(R.id.download_content).minimumHeight = mListThumbHeight
 
         return holder
     }
@@ -179,13 +180,21 @@ class DownloadAdapter(scene: DownloadsScene, callback: DownloadAdapterCallback) 
 
             val readingProgress = if (info.state == DownloadInfo.STATE_FINISH && info.archiveUri.isNullOrEmpty())
                 mCallback.getReadingQueueProgress(info.gid) else null
-            holder.watched.visibility = if (readingProgress == null) View.GONE else View.VISIBLE
-            if (readingProgress != null) {
-                holder.watched.text = if (readingProgress.isKnown)
-                    holder.itemView.resources.getString(R.string.download_watched_progress,
-                        readingProgress.currentPage, readingProgress.totalPages)
-                else holder.itemView.resources.getString(R.string.download_watched)
+            holder.watched.text = when {
+                readingProgress == null -> null
+                readingProgress.isKnown -> holder.itemView.resources.getString(
+                    R.string.download_watched_progress, readingProgress.currentPage, readingProgress.totalPages
+                )
+                else -> holder.itemView.resources.getString(R.string.download_watched)
             }
+            holder.watched.visibility = if (readingProgress == null) View.GONE else View.VISIBLE
+
+            // Always reset recycled rows, including while the local header is still loading.
+            val resume = mCallback.spiderInfoMap?.get(info.gid)?.let {
+                DownloadListPolicy.resumeText(it.startPage, it.pages, readingProgress)
+            }
+            holder.readProgress.text = resume
+            holder.readProgress.visibility = if (resume == null) View.GONE else View.VISIBLE
 
             var title = getSuitableTitle(info)
             val importedArchive = isImportedArchive(info)
@@ -227,29 +236,13 @@ class DownloadAdapter(scene: DownloadsScene, callback: DownloadAdapterCallback) 
                 holder.rating.rating = info.rating
             }
 
-            val spiderInfo = mCallback.spiderInfoMap!![info.gid]
-
-            if (spiderInfo != null) {
-                val startPage = spiderInfo.startPage + 1
-                val readText = startPage.toString() + "/" + spiderInfo.pages
-                holder.readProgress.text = readText
-            }
-
-            val category = holder.category
-            val newCategoryText: String?
-            val categoryColor: Int
-            // Special handling for imported archives - prioritize archiveUri over category field
             if (localImport) {
-                newCategoryText = mScene.getString(R.string.imported_archive_category)
-                categoryColor = -0xb350b0 // Green color for imported archives
+                CategoryLabel.bind(
+                    holder.category, holder.itemView.context.getString(R.string.imported_archive_category),
+                    BG_COLOR_GAME_CG
+                )
             } else {
-                newCategoryText = getCategory(info.category)
-                categoryColor = getCategoryColor(info.category)
-            }
-
-            if (newCategoryText != category.getText()) {
-                category.text = newCategoryText
-                category.setBackgroundColor(categoryColor)
+                CategoryLabel.bind(holder.category, info.category)
             }
             bindForState(holder, info)
 
@@ -321,7 +314,6 @@ class DownloadAdapter(scene: DownloadsScene, callback: DownloadAdapterCallback) 
         holder.uploader.setVisibility(View.VISIBLE)
         holder.rating.setVisibility(View.VISIBLE)
         holder.category.setVisibility(View.VISIBLE)
-        holder.readProgress.setVisibility(View.VISIBLE)
         holder.state.setVisibility(View.VISIBLE)
         holder.progressBar.setVisibility(View.GONE)
         holder.percent.setVisibility(View.GONE)
