@@ -4,14 +4,14 @@
 
 ## 0. 先准备隐私目录
 
-先执行 [隐私产物存放规则](../SKILL.md#隐私产物存放与交付)。本项目当次目录为 `<仓库根目录>\.private\ehviewer-organize\<任务日期时间>\`，采集前在仓库根目录检查：
+先执行[隐私产物存放规则](../SKILL.md#隐私产物存放与交付)。使用当前仓库根目录下的 `.private/ehviewer-organize/<任务日期时间>/`，确认不在云同步或共享位置，替换时间占位符后在仓库根目录检查以下路径。
 
 ```text
 git check-ignore -- .private/ehviewer-organize/<任务日期时间>/raw/eh.db .private/ehviewer-organize/<任务日期时间>/preview/review.html
-git ls-files -- .private/ehviewer-organize
+git ls-files -- .private
 ```
 
-前者必须命中忽略规则，后者必须没有输出。以下命令均以已核验的当次隐私目录为工作目录；将 `scripts/organize.py` 替换为 skill 内入口的绝对路径。`eh.db`、`titles.json`、`run`、`groups.json`、`preview`、`fresh.db`、`writeback`、`readback.db` 和网页下载的 `confirmed.json` 均在该目录内，旧清单也只能来自受保护的本地目录。不要直接在项目根目录运行这些相对输出命令。工具本身不检查 Git 跟踪或上传状态，执行者必须先完成这些检查。
+前者列出的预期文件都必须命中忽略规则，后者必须没有输出。以下命令均以已核验的当次隐私目录为工作目录；将 `scripts/organize.py` 替换为 skill 内入口的绝对路径。`eh.db`、`titles.json`、`run`、`groups.json`、`preview`、`fresh.db`、`writeback`、`readback.db` 和网页下载的 `confirmed.json` 均在该目录内，旧清单也只能来自受保护的本地目录。不要直接在项目根目录运行这些相对输出命令。工具本身不检查 Git 跟踪或上传状态，执行者必须先完成这些检查。
 
 ## 1. 导入标题
 
@@ -37,7 +37,7 @@ JSON 可以是条目数组，或含 `items` 的对象；条目需要整数 gid�
 python scripts/organize.py titles --catalog run/catalog.json --offset 0
 ```
 
-输出含 `totalCount`、`matchedCount`、`items` 和 `nextOffset`。每页默认最多 40 条且包含换行在内不超过 6,000 字符，完整保留每条题名。下一页使用返回的 `nextOffset`，不要自行加 40；`null` 表示当前范围已读完。`--limit` 支持 1–100，`--max-chars` 支持 1,000–12,000。单条超预算会明确报 GID，需在本地文件查看该条，不截断题名后假装读完。
+输出含 `totalCount`、`matchedCount`、`items` 和 `nextOffset`。默认按工具的条数及字符预算分页，参数范围以 `titles --help` 和工具校验为准。下一页使用返回的 `nextOffset`，不自行加固定步长。`null` 表示当前范围已读完。单条超预算时根据报错 GID 在本地查看完整题名，不用截断的内容判断。
 
 有可信旧判断时先读新增或改题条目；需要回看关联成员时按具体关键词检索：
 

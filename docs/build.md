@@ -42,7 +42,7 @@
 
 ## 先检查环境和签名
 
-先只读检查本机已有的 JDK 21、Android SDK 和主机用户目录。现有 `JAVA_HOME`、`ANDROID_HOME`、`USERPROFILE`、`local.properties` 以及 `Join-Path $env:LOCALAPPDATA 'Android\Sdk'` 等常见位置只能作为候选，必须核实后使用。将下例三个占位符替换为本机实际绝对路径，不要使用临时沙箱账户；这里只设置当前命令进程的环境变量，不安装工具或修改持久配置。新电脑若要覆盖已有 Debug 应用，须经用户授权单独安全迁移原 Debug keystore，并通过下方证书核验；私钥不得提交 Git。
+先只读检查本机已有的 JDK 21、Android SDK 和主机用户目录。现有 `JAVA_HOME`、`ANDROID_HOME`、`USERPROFILE`、`local.properties` 以及 `Join-Path $env:LOCALAPPDATA 'Android\Sdk'` 等常见位置只能作为候选，必须核实后使用。将下例三个占位符替换为本机实际绝对路径，不要使用临时沙箱账户；这里只设置当前命令进程的环境变量，不安装工具或修改持久配置。新电脑若要覆盖已有 Debug 应用，须经用户授权单独安全迁移原 Debug keystore，并通过下方证书核验；私钥不得提交 Git。 同一任务内主机、账户及工具链未变时，可复用已核实的路径。环境变化、核验失败或路径不可用时重新探测，不切换到未验证的 Java 版本。
 
 ```powershell
 $buildUserProfile = '<主机用户目录>'
@@ -79,21 +79,21 @@ if ((Get-Content -LiteralPath "$buildJdk\release" -Raw) -notmatch '(?m)^JAVA_VER
 if ($LASTEXITCODE -ne 0) { throw 'Debug keystore 核验失败' }
 ```
 
-核对证书 SHA-256（忽略大小写和冒号）为：
+每次组装前使用上述 JDK 的 `keytool.exe` 检查主机签名。证书 SHA-256 应与下列固定值一致，比较时忽略大小写和冒号。
 
 ```text
 af169dcf1d3e44c326b55a1c631c371d3adfe06b8bed34839f03a89cf1f1e9df
 ```
 
-同时确认 `app/build.gradle` 的 Debug signingConfig 仍通过 `USERPROFILE` 绑定主机 `.android/debug.keystore`。alias 为 `androiddebugkey`，store/key password 均为 `android`。摘要、alias 或密码不符时停止，不生成或替换 keystore。
+同时确认 `app/build.gradle` 的 Debug signingConfig 仍通过 `USERPROFILE` 绑定主机 `.android/debug.keystore`。alias 为 `androiddebugkey`，store/key password 均为 `android`。摘要、alias 或密码不符时停止，不生成或替换 keystore。 缺少签名文件同样停止。禁止使用或复制临时用户的 keystore。自动生成的签名不可作为替代。未经明确授权，不新建、替换、删除、移动、复制或重新生成主机 keystore 及本地 `test.key`。
 
 Codex 沙箱的 Java home 可能指向临时用户，其自动生成的 Debug key 不能用于覆盖主机现有 Debug 应用。若当前沙箱限制工作区外 SDK 访问，Gradle 编译、测试和组装从第一次调用就申请沙箱外执行权限，避免读取 SDK 文件时遇到 AccessDeniedException；非沙箱环境按现有权限运行。
 
-每次 Gradle 检查、编译、测试或组装都先确认 JDK/SDK 存在，并在实际命令进程设置上述环境；不要依赖 PATH、`local.properties` 或自动发现。签名预检是新 APK 组装的前置要求。环境缺失时先只读探测现有安装；若仍需安装工具、依赖或创建环境，先说明版本、用途、来源和命令、展开后的绝对目录、可否改位置、影响及撤销方法，等待用户明确同意后执行。
+每次 Gradle 检查、编译、测试或组装前，确认 JDK 和 SDK 仍可用，并在实际命令进程显式设置上述环境。用已核实的 Java 启动 Wrapper，保留 `--no-daemon --no-problems-report --max-workers=1`，不先裸跑 `gradlew.bat`。环境不全先只读探测并说明缺失项。若需要安装、下载依赖、创建环境或其他环境变更，先说明版本、用途和替代方案、来源和命令、各项绝对路径、位置能否调整、权限与影响及撤销方法，等用户明确同意后执行。
 
-本次新 SDK 环境使用 Platform 35、Build Tools 36.0.0、NDK 30.0.15729638 和 CMake 3.22.1。AGP 在第一次构建时还会检查 SDK 的 Platform-Tools，本次自动补装了 37.0.1。需要离线构建时应提前准备这些 SDK 组件及 Gradle 依赖缓存。
+历史构建使用过 Platform 35、Build Tools 36.0.0、NDK 30.0.15729638 和 CMake 3.22.1。AGP 曾在首次构建时自动补装 Platform-Tools 37.0.1。以当前工程和本机已有组件为准，执行前核对 SDK 组件、Gradle 分发及依赖缓存，可能自动下载的部分也须事先获批。
 
-已有 Gradle 分发与依赖缓存时，可给下方命令追加 `--offline`。它不会阻止 Wrapper 在分发缺失时下载 Gradle；首次使用或缓存缺失时应先确认所需安装与下载方案。正常构建可能超过 60 秒，使用异步执行并等待同一次构建完成。
+缓存齐全时可追加 `--offline`。分发缺失时 Wrapper 仍可能下载 Gradle。正常构建可能超过 60 秒，异步等待同一进程完成，不因短超时重复启动或再次升版。CI 的 `assembleDebug` 不改变本机变体和签名要求。
 
 ## 版本与最小验证
 
@@ -125,7 +125,7 @@ foreach ($report in $reports) {
 $totals
 ```
 
-确认文件来自本次运行，不能混入旧筛选任务的残留报告。旧 Robolectric 4.2.1 有 Java 21/targetSdk 兼容限制，初始化失败不代表测试主体执行；历史结果见[变更记录](../说明.md)。
+确认文件来自本次运行，不能混入旧筛选任务的残留报告。旧 Robolectric 4.2.1 有 Java 21/targetSdk 兼容限制，初始化失败不代表测试主体执行；历史结果见[变更记录](../说明.md)。 遇到 `huh? java 11, need help!` 或 `Package targetSdkVersion=30 > maxSdkVersion=28` 等错误时，先核对运行环境和实际执行范围。
 
 ## 组装与 APK 核验
 
@@ -151,7 +151,7 @@ if ($LASTEXITCODE -ne 0) { throw 'APK manifest 核验失败' }
 Get-FileHash -LiteralPath $apkPath -Algorithm SHA256
 ```
 
-逐项核对 variant、applicationId、versionName、versionCode、v1/v2 签名、证书摘要、文件大小和 SHA-256。证书必须与上述固定值一致。不要用历史哈希描述新产物。
+对照最终 APK 和同目录元数据，确认 variant 为 `appReleaseDebug`、applicationId 为 `com.ehviewer.manbo.debug`，核对 versionName、versionCode、v1/v2 签名和上述固定证书。记录最后一次组装文件的大小和 SHA-256，不能沿用中间产物或历史记录。
 
 组装后生产代码、资源或构建输入再次改变时，重新组装并核验最终产物；仅补充说明无需重建。
 
@@ -159,13 +159,25 @@ Get-FileHash -LiteralPath $apkPath -Algorithm SHA256
 
 `azure-pipelines.yml` 的两个签名密码只引用 `$(AndroidSigningKeystorePassword)` 和 `$(AndroidSigningKeyPassword)`。使用这份流水线前，在 Azure Pipelines 的 Variables 中配置这两个变量，并启用 **Keep this value secret**；填入对应原签名的密码，不要写回 YAML、命令或日志。配置方式见 [Azure 秘密变量文档](https://learn.microsoft.com/en-us/azure/devops/pipelines/process/set-secret-variables?view=azure-devops)。
 
-沿用原 `AndroidSigning@2` 任务、Secure Files 中的 `text.key` 引用及原 alias；私钥文件不进入仓库，需在 Azure 的 Secure Files 中提供并授权给流水线，参见[签名任务说明](https://learn.microsoft.com/en-us/azure/devops/pipelines/tasks/reference/android-signing-v2?view=azure-pipelines)。本次仅移除硬编码密码，不调整现有触发分支、构建任务、APK 路径或签名方式；未配置秘密变量时不能完成 CI 签名。本机固定 Debug keystore 和构建流程不受影响，Azure 流水线需要另行实际运行验证。
+沿用原 `AndroidSigning@2` 任务、Secure Files 中的 `text.key` 引用及原 alias；私钥文件不进入仓库，需在 Azure 的 Secure Files 中提供并授权给流水线，参见[签名任务说明](https://learn.microsoft.com/en-us/azure/devops/pipelines/tasks/reference/android-signing-v2?view=azure-pipelines)。本次仅移除硬编码密码，不调整现有触发分支、构建任务、APK 路径或签名方式；未配置秘密变量时不能完成 CI 签名。本机固定 Debug keystore 和构建流程不受影响，Azure 流水线需要另行实际运行验证。 不得通过跳过签名、更换证书、移除任务或隐藏失败来声称验证成功。
 
 ## 本地隐私产物
 
 手机数据库、WAL/journal、Cookie、SharedPreferences、搜索记录、书库清单、带实际数据的预览、截图和设备日志仅存放于仓库根目录 `.private/<任务名>/<日期时间>/`（即 `<仓库根目录>\.private\`），不得提交或上传。采集前用 `git check-ignore` 核实预期文件被忽略，并用 `git ls-files -- .private` 确认没有已跟踪文件；不得用 `git add -f` 绕过。优先只采集所需的单库及一致性关联文件，不为普通验证导出整个应用私有目录。
 
 `artifacts/`、`exports/` 也已加入忽略规则，用于阻止继续误收录任务输出；已有公开构建记录和 APK 可保留，但不得向其中新增隐私数据。提交、打包与发布前检查实际文件清单，忽略规则不能防止手工 ZIP 打包或强制添加。测试使用合成数据，公开验证摘要不得包含设备序列号、账号、Cookie 或实际书库。添加忽略规则和删除工作区文件都不能清除 Git 历史及远端副本，历史清理与推送须单独授权。
+
+## 样本与提交检查
+
+- 测试优先使用合成数据。导入抓取的 HTML/JSON 前检查账号 ID、API key、Cookie、个人目录及页面内嵌数据；保留解析所需的类型、格式、长度与结构，例如详情样本的 `apiuid = 0` 和 20 位全零十六进制 `apikey`。核对现有断言及解析行为，不把随机生成的疑似真实凭据当作安全样本，也不联网验证原凭据是否有效。
+- 脱敏只改需要处理的值，保留其他页面字段、代码行为、编码和换行；验证原值不再残留，并运行适用的样本或解析检查。区分公开字段名、合成值、默认 Debug 口令与真正凭据，不因关键词命中删除正常代码、第三方署名或许可证。
+- 公开文档和纳入 Git 的 `AGENTS.md` 使用用户名、设备和仓库路径占位符或变量，不写入个人绝对路径、设备序列号或凭据；本机实际路径仅用于当前进程，不写回共享规范。
+
+- 每次提交、推送或打包前，用下列命令检查实际候选和暂存内容。`git status --short`、`git diff --cached --name-only`、`git diff --cached`；首次提交还需用 `git ls-files --others --exclude-standard` 检查未跟踪候选。检查时不得把匹配出的秘密原值直接打印到聊天或日志，内容核验优先在本地完成并输出脱敏结果。
+- 检查范围包括文本、二进制签名容器、归档成员、截图、测试资源、历史补丁、CI 配置和文档；不能仅凭文件名、扩展名或 `.gitignore` 判断安全。手工打包不自动遵守 Git 忽略规则，必须另外核对实际打包清单。
+- 本地私钥、缓存、临时日志、无用空文件和生成的编译产物应排除提交，当前明确排除 `/test.key`、`/daogenerator/bin/`、`/123`。同时核对构建所需源码和工具输入没有被误排除，不为了清理而批量删除第三方库、Gradle Wrapper 或其他必需文件。
+- 发现已确认的敏感内容时，先排除本次提交或发布并说明；根据已有授权脱敏或清理，保留其他代码和用户改动。未提交不等于已忽略；交付时说明仍未跟踪、被忽略和已脱敏提交的文件范围，不能声称工作区干净就等于没有本地隐私文件。
+- 删除工作区文件、取消跟踪、断开远程连接都不会清除旧提交或远端副本。重写历史、强制推送、删除仓库或移除 `.git` 必须有用户明确授权，并说明影响范围；不得为方便清理擅自重建仓库。完成后按实际检查分别报告本地历史、远端和其他副本的处理状态。
 
 ## USB 覆盖安装
 
@@ -186,6 +198,8 @@ if ($LASTEXITCODE -ne 0) { throw '安装失败，保留旧包并检查错误' }
 & $adbPath -s $deviceSerial shell dumpsys package com.ehviewer.manbo.debug
 ```
 
-安装前后核对版本。应用启动须显式指定 Debug 包；不要操作正式版或卸载旧包解决签名冲突。设备离线、未授权或系统拒绝安装时，记录具体错误并处理手机端授权。
+安装前后用 `dumpsys package` 核对 applicationId、versionCode 和 versionName。应用启动须显式指定 Debug 包。设备不可读、离线、未授权或系统拒绝安装时，记录具体错误，请用户处理手机端授权。
 
-编译、测试、APK 核验、安装和真机视觉验收是不同结果。锁屏遮挡或 MIUI 拒绝输入注入时，只能记录验收受限，不能宣称界面已验证。
+出现 `INSTALL_FAILED_UPDATE_INCOMPATIBLE` 时暂停安装，先检查 `USERPROFILE`、signingConfig、主机 keystore 和 APK 证书，恢复正确签名后再构建。不要操作正式版，不得卸载旧包绕过冲突。
+
+编译、测试、APK 核验、安装和真机视觉验收分别报告。锁屏遮挡或 MIUI 对 `KEYCODE_WAKEUP` 返回 `INJECT_EVENTS` 权限错误时，记录验收限制，请用户解锁后再截图或验证，不能声称已通过。
