@@ -33,6 +33,27 @@ class LimitsCountView : FrameLayout {
     private var resetLimits: TextView? = null
 
     private var homeDetail: HomeDetail? = null
+    private var pendingGpCallback: GpCallback? = null
+
+    fun interface GpCallback {
+        fun onLoaded(gp: Long)
+    }
+
+    fun loadTotalGp(callback: GpCallback) {
+        if (!Settings.isLogin() || !Settings.getShowEhLimits() || refreshIcon == null) return
+        val gp = homeDetail?.totalGpGained ?: -1L
+        if (gp >= 0) {
+            callback.onLoaded(gp)
+        } else {
+            // Reuse an in-flight sidebar request without expanding the drawer.
+            pendingGpCallback = callback
+            if (refreshing?.visibility != VISIBLE) onLoadData(refreshIcon!!)
+        }
+    }
+
+    fun removeGpCallback(callback: GpCallback) {
+        if (pendingGpCallback === callback) pendingGpCallback = null
+    }
 
     private var onViewNeedGone: OnViewNeedGone? = null
     private var onViewNeedVisible: OnViewNeedVisible? = null
@@ -288,18 +309,26 @@ class LimitsCountView : FrameLayout {
         override fun onSuccess(result: HomeDetail) {
             homeDetail = result
             limitsCount!!.text = homeDetail!!.getImageLimits(context)
-            refreshIcon!!.visibility = VISIBLE
-            refreshing!!.visibility = GONE
+            val callback = pendingGpCallback
+            finishLoading()
             bindingData()
+            val gp = result.totalGpGained
+            if (gp >= 0 && Settings.isLogin() && Settings.getShowEhLimits()) {
+                callback?.onLoaded(gp)
+            }
             if (view != null && gone) {
                 onClick(view!!)
             }
         }
 
-        override fun onFailure(e: Exception) {
+        private fun finishLoading() {
+            pendingGpCallback = null
+            refreshIcon?.visibility = VISIBLE
+            refreshing?.visibility = GONE
         }
 
-        override fun onCancel() {
-        }
+        override fun onFailure(e: Exception) = finishLoading()
+
+        override fun onCancel() = finishLoading()
     }
 }

@@ -7,7 +7,7 @@ import android.app.Dialog;
 import android.content.Context;
 import android.content.DialogInterface;
 import android.net.Uri;
-import android.util.Log;
+import android.text.TextUtils;
 import android.view.View;
 import android.widget.Button;
 import android.widget.LinearLayout;
@@ -19,10 +19,8 @@ import androidx.appcompat.app.AlertDialog;
 
 import com.hippo.ehviewer.EhApplication;
 import com.hippo.ehviewer.R;
-import com.hippo.ehviewer.Settings;
 import com.hippo.ehviewer.client.EhClient;
 import com.hippo.ehviewer.client.EhRequest;
-import com.hippo.ehviewer.client.EhUrl;
 import com.hippo.ehviewer.client.data.ArchiverData;
 import com.hippo.ehviewer.client.data.GalleryDetail;
 import com.hippo.ehviewer.client.exception.NoHAtHClientException;
@@ -31,6 +29,7 @@ import com.hippo.ehviewer.download.ArchiverDownloader;
 import com.hippo.ehviewer.ui.MainActivity;
 import com.hippo.ehviewer.ui.scene.EhCallback;
 import com.hippo.ehviewer.ui.scene.gallery.detail.GalleryDetailScene;
+import com.hippo.ehviewer.widget.LimitsCountView;
 import com.hippo.scene.SceneFragment;
 
 public class ArchiverDownloadDialog implements
@@ -39,7 +38,11 @@ public class ArchiverDownloadDialog implements
     final private Context context;
     final private GalleryDetailScene detailScene;
     private Dialog dialog;
+    private TextView galleryName;
     private TextView currentFunds;
+    private LimitsCountView limits;
+    private EhRequest optionsRequest;
+    private final LimitsCountView.GpCallback gpCallback = this::showTotalGp;
     private TextView originalCost;
     private TextView originalSize;
     private TextView resampleCost;
@@ -63,6 +66,8 @@ public class ArchiverDownloadDialog implements
                 .setOnDismissListener(this)
                 .show();
 
+        galleryName = dialog.findViewById(R.id.dialog_archiver_gallery_name);
+        galleryName.setText(galleryDetail.title);
         currentFunds = dialog.findViewById(R.id.dialog_archiver_current_funds);
         originalCost = dialog.findViewById(R.id.dialog_archiver_original_cost);
         originalSize = dialog.findViewById(R.id.dialog_archiver_original_size);
@@ -74,13 +79,11 @@ public class ArchiverDownloadDialog implements
         body = dialog.findViewById(R.id.dialog_archiver_body);
         resampleDownload.setOnClickListener(this::onArchiverDownload);
         originalDownload.setOnClickListener(this::onArchiverDownload);
-        EhRequest mRequest = new EhRequest().setMethod(EhClient.METHOD_ARCHIVER)
+        optionsRequest = new EhRequest().setMethod(EhClient.METHOD_ARCHIVER)
                 .setArgs(galleryDetail.archiveUrl, galleryDetail.gid, galleryDetail.token)
                 .setCallback(this);
 
-        assert mRequest != null;
-
-        EhApplication.getEhClient(context).execute(mRequest);
+        EhApplication.getEhClient(context).execute(optionsRequest);
     }
 
     private void onArchiverDownload(View view) {
@@ -119,41 +122,62 @@ public class ArchiverDownloadDialog implements
 
     @Override
     public void onDismiss(DialogInterface dialog) {
-        // 下载在应用内继续；完成由 ArchiverDownloadCompleter 处理
+        // Only the options and sidebar callbacks belong to this dialog.
+        if (optionsRequest != null) optionsRequest.cancel();
+        if (limits != null) limits.removeGpCallback(gpCallback);
     }
 
     @Override
     public void onSuccess(ArchiverData result) {
+        if (!dialog.isShowing()) return;
+        if (TextUtils.isEmpty(result.originalUrl) && TextUtils.isEmpty(result.resampleUrl)) {
+            showOptionsFailure();
+            return;
+        }
         data = result;
-        String cF;
-        if (Settings.getGallerySite() == EhUrl.SITE_E) {
-            cF = context.getString(R.string.archiver_dialog_current_funds) + data.funds;
+        if (!TextUtils.isEmpty(data.galleryName)) galleryName.setText(data.galleryName);
+        if (!TextUtils.isEmpty(data.funds)) {
+            currentFunds.setText(context.getString(R.string.archiver_dialog_current_funds) + " " + data.funds);
+            currentFunds.setVisibility(View.VISIBLE);
         } else {
-            cF = data.funds;
+            MainActivity activity = detailScene.getActivity2();
+            limits = activity == null ? null : activity.findViewById(R.id.limits_count_view);
+            if (limits != null) limits.loadTotalGp(gpCallback);
         }
 
-        currentFunds.setText(cF);
-        String oC = context.getString(R.string.archiver_dialog_cost, data.originalCost);
-        String rC = context.getString(R.string.archiver_dialog_cost, data.resampleCost);
-        originalCost.setText(oC);
-        resampleCost.setText(rC);
-
-        String oS = context.getString(R.string.archiver_dialog_size, data.originalSize);
-        String rS = context.getString(R.string.archiver_dialog_size, data.resampleSize);
-
-        originalSize.setText(oS);
-        resampleSize.setText(rS);
+        bindOption(originalDownload, originalCost, originalSize, data.originalUrl, data.originalCost, data.originalSize);
+        bindOption(resampleDownload, resampleCost, resampleSize, data.resampleUrl, data.resampleCost, data.resampleSize);
         progressBar.setVisibility(View.GONE);
         body.setVisibility(View.VISIBLE);
     }
 
+    private void showTotalGp(long gp) {
+        if (dialog.isShowing()) {
+            currentFunds.setText(context.getString(R.string.archiver_dialog_total_gp, gp));
+            currentFunds.setVisibility(View.VISIBLE);
+        }
+    }
+
+    private void bindOption(Button button, TextView cost, TextView size, String url, String price, String bytes) {
+        button.setEnabled(!TextUtils.isEmpty(url));
+        cost.setText(TextUtils.isEmpty(price) ? "" : context.getString(R.string.archiver_dialog_cost, price));
+        size.setText(TextUtils.isEmpty(bytes) ? "" : context.getString(R.string.archiver_dialog_size, bytes));
+    }
+
+    private void showOptionsFailure() {
+        if (dialog.isShowing()) {
+            dialog.dismiss();
+            Toast.makeText(context, R.string.download_archive_failure, Toast.LENGTH_LONG).show();
+        }
+    }
+
     @Override
     public void onFailure(Exception e) {
+        showOptionsFailure();
     }
 
     @Override
     public void onCancel() {
-
     }
 
     private class DownloadArchiverListener extends EhCallback<GalleryDetailScene, String> {
@@ -188,7 +212,6 @@ public class ArchiverDownloadDialog implements
             Uri downloadUri = Uri.parse(downloadUrl);
             String scheme = downloadUri.getScheme();
             if (!"http".equalsIgnoreCase(scheme) && !"https".equalsIgnoreCase(scheme)) {
-                Log.w("ArchiverDownloadDialog", "Invalid download URL scheme: " + downloadUrl);
                 Toast.makeText(context, R.string.download_state_failed, Toast.LENGTH_LONG).show();
                 return;
             }

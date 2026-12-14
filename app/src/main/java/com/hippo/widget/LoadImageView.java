@@ -18,7 +18,9 @@ package com.hippo.widget;
 
 import android.content.Context;
 import android.content.res.TypedArray;
+import android.graphics.Bitmap;
 import android.graphics.Color;
+import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Animatable;
 import android.graphics.drawable.AnimatedImageDrawable;
 import android.graphics.drawable.ColorDrawable;
@@ -68,6 +70,7 @@ public class LoadImageView extends FixedAspectImageView implements Unikery<Image
     private Conaco<Image> mConaco;
     private String mKey;
     private String mUrl;
+    private String mPageUrl;
     @Nullable
     private DataContainer mDataContainer;
     private boolean mUseNetwork;
@@ -129,7 +132,7 @@ public class LoadImageView extends FixedAspectImageView implements Unikery<Image
             if (mFailed) {
                 onFailure();
             } else if (mTaskId == Unikery.INVALID_ID) /* if (!mConaco.isLoading(mTaskId)) TODO Update Conaco */ {
-                load(mKey, mUrl, mDataContainer, mUseNetwork, mHardware);
+                load(mKey, mUrl, mDataContainer, mUseNetwork, mHardware, mPageUrl);
             }
         }
     }
@@ -220,6 +223,10 @@ public class LoadImageView extends FixedAspectImageView implements Unikery<Image
         load(key, url, true);
     }
 
+    public void load(String key, String url, String pageUrl) {
+        load(key, url, null, true, false, pageUrl);
+    }
+
     public void load(String key, String url, boolean useNetwork, DownloadInfo downloadInfo) {
         this.downloadInfo = downloadInfo;
         load(key, url, useNetwork);
@@ -235,7 +242,12 @@ public class LoadImageView extends FixedAspectImageView implements Unikery<Image
         load(key, url, dataContainer, useNetwork, false);
     }
 
-    public void load(String key, String url, DataContainer dataContainer, boolean useNetwork,boolean hardware) {
+    public void load(String key, String url, DataContainer dataContainer, boolean useNetwork, boolean hardware) {
+        load(key, url, dataContainer, useNetwork, hardware, null);
+    }
+
+    private void load(String key, String url, DataContainer dataContainer, boolean useNetwork,
+                      boolean hardware, String pageUrl) {
         if (url == null || key == null) {
             return;
         }
@@ -246,6 +258,7 @@ public class LoadImageView extends FixedAspectImageView implements Unikery<Image
 
         mKey = key;
         mUrl = url;
+        mPageUrl = pageUrl;
         mDataContainer = dataContainer;
         mUseNetwork = useNetwork;
         mHardware = hardware;
@@ -254,6 +267,7 @@ public class LoadImageView extends FixedAspectImageView implements Unikery<Image
                 .setUnikery(this)
                 .setKey(key)
                 .setUrl(url)
+                .setPageUrl(pageUrl)
                 .setUseNetwork(useNetwork)
                 .setHardware(hardware);
         if (dataContainer!=null){
@@ -281,6 +295,7 @@ public class LoadImageView extends FixedAspectImageView implements Unikery<Image
         mConaco.cancel(this);
         mKey = null;
         mUrl = null;
+        mPageUrl = null;
         mDataContainer = null;
         clearDrawable();
     }
@@ -321,12 +336,25 @@ public class LoadImageView extends FixedAspectImageView implements Unikery<Image
             return false;
         }
 
-        if (Integer.MIN_VALUE != mOffsetX) {
-//            Drawable.ConstantState state = value.getDrawable().getConstantState();
-//            if (state != null) {
-//                drawable = state.newDrawable();
-//            }
-            drawable = new PreciselyClipDrawable(drawable, mOffsetX, mOffsetY, mClipWidth, mClipHeight);
+        if (mOffsetX != Integer.MIN_VALUE) {
+            if (drawable instanceof BitmapDrawable bitmapDrawable) {
+                // Upload only this tile to the GPU. The full sheet can exceed the texture limit.
+                Bitmap sourceBitmap = bitmapDrawable.getBitmap();
+                if (sourceBitmap == null || sourceBitmap.isRecycled() || mOffsetX < 0 || mOffsetY < 0) return false;
+                int width = Math.min(mClipWidth, sourceBitmap.getWidth() - mOffsetX);
+                int height = Math.min(mClipHeight, sourceBitmap.getHeight() - mOffsetY);
+                if (width <= 0 || height <= 0) return false;
+                if (width != sourceBitmap.getWidth() || height != sourceBitmap.getHeight()) {
+                    try {
+                        Bitmap tile = Bitmap.createBitmap(sourceBitmap, mOffsetX, mOffsetY, width, height);
+                        drawable = new BitmapDrawable(getResources(), tile);
+                    } catch (IllegalArgumentException | IllegalStateException | OutOfMemoryError e) {
+                        return false;
+                    }
+                }
+            } else {
+                drawable = new PreciselyClipDrawable(drawable, mOffsetX, mOffsetY, mClipWidth, mClipHeight);
+            }
         }
 
         onPreSetImageDrawable(drawable, true);
@@ -422,12 +450,12 @@ public class LoadImageView extends FixedAspectImageView implements Unikery<Image
 
     @Override
     public void onClick(@NonNull View v) {
-        load(mKey, mUrl, true);
+        load(mKey, mUrl, mDataContainer, true, mHardware, mPageUrl);
     }
 
     @Override
     public boolean onLongClick(@NonNull View v) {
-        load(mKey, mUrl, true);
+        load(mKey, mUrl, mDataContainer, true, mHardware, mPageUrl);
         return true;
     }
 

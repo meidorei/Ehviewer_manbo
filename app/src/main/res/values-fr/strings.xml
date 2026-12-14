@@ -865,6 +865,8 @@
     <string name="history_info_unlimited">Illimité</string>
     <string name="archiver">Archiver</string>
     <string name="archiver_dialog_current_funds">Fonds actuels :</string>
+    <string name="archiver_dialog_total_gp">Total des GP gagnés — %1$d</string>
+    <string name="error_unexpected_image_host">Serveur d’images inattendu. Téléchargement arrêté.</string>
     <string name="archiver_dialog_download_original">Télécharger l\'archive originale</string>
     <string name="archiver_dialog_download_resample">Télécharger l\'archive rééchantillonnée</string>
     <string name="archiver_dialog_size">Taille estimée : %s</string>

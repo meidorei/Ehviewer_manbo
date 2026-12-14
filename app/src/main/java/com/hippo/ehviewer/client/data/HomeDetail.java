@@ -9,10 +9,10 @@ public class HomeDetail {
     private long used = 0L;
     private long total = 0L;
     private long resetCost = 0L;
-    private long fromGalleryVisits = 0L;
-    private long fromTorrentCompletions = 0L;
-    private long fromArchiveDownloads = 0L;
-    private long fromHentaiAtHome = 0L;
+    private long fromGalleryVisits = -1L;
+    private long fromTorrentCompletions = -1L;
+    private long fromArchiveDownloads = -1L;
+    private long fromHentaiAtHome = -1L;
     private long currentModerationPower = 0L;
 
     public HomeDetail() {
@@ -46,6 +46,15 @@ public class HomeDetail {
 
     public void setResetCost(long resetCost) {
         this.resetCost = resetCost;
+    }
+
+    /** GP earned from the four sidebar sources. The home page does not report remaining funds. */
+    public long getTotalGpGained() {
+        if (fromGalleryVisits < 0 || fromTorrentCompletions < 0 ||
+                fromArchiveDownloads < 0 || fromHentaiAtHome < 0) {
+            return -1;
+        }
+        return fromGalleryVisits + fromTorrentCompletions + fromArchiveDownloads + fromHentaiAtHome;
     }
 
     public String getFromGalleryVisits() {
@@ -96,6 +105,6 @@ public class HomeDetail {
     }
 
     private String withGp(long l) {
-        return l + " Gp";
+        return l < 0 ? "—" : l + " Gp";
     }
 }

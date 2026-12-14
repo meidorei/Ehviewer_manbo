@@ -1742,6 +1742,11 @@ public class Settings {
         return ImageDownloadTimeout.validatedSeconds(getIntFromStr(KEY_DOWNLOAD_TIMEOUT, DEFAULT_DOWNLOAD_TIMEOUT));
     }
 
+    public static int getEffectiveDownloadTimeout() {
+        int timeout = getDownloadTimeout();
+        return timeout == 0 ? DEFAULT_DOWNLOAD_TIMEOUT : timeout;
+    }
+
     public static void setDownloadTimeout(int value) {
         putIntToStr(KEY_DOWNLOAD_TIMEOUT, value);
     }

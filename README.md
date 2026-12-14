@@ -36,6 +36,8 @@
 | versionName / Debug versionCode | `175 / 175` |
 | 数据库 schema | `17` |
 
+12 月 14 日的列表优化和上游 `2.0.2.11` 整合尚未打包，源码版本号暂时沿用 v175。
+
 [Debug v175](说明.md#2026-12-05-整合上游-2029-与-debug-v175) 整合了上游 `2.0.2.9` 的阅读器、下载分页、图片读超时和种子文件名修复。[Debug v174](说明.md#2026-12-05-修复追更计数与扫描基线) 修复追更漏计、跨站已读和书签角标。[v174 历史安装包](https://github.com/meidorei/Ehviewer_manbo/releases/download/v174/EhViewer-manbo-v174-debug.apk)
 
 可下载版本以 [GitHub Releases](https://github.com/meidorei/Ehviewer_manbo/releases) 的实际附件为准。应用内“检查更新”读取独立的更新清单。源码版本、清单和手机上的安装包可能不同，详见[版本核对方法](docs/troubleshooting.md#为什么检查更新和发布页显示的版本不同)。
@@ -48,6 +50,6 @@
 
 ## 来源与许可
 
-项目起源于 seven332/EhViewer。本分支最近一次记录的[上游移植](docs/architecture.md#上游同步)以 `2.0.2.9` 为目标，保留 manbo 的应用身份、更新入口和本地功能。
+项目起源于 seven332/EhViewer。当前源码已整合上游 [`2.0.2.11`](https://github.com/xiaojieonly/Ehviewer_CN_SXJ/releases/tag/2.0.2.11) 的预览、取图、归档和列表恢复修复，保留 manbo 的应用身份、更新入口及本地功能。详见[上游同步](docs/architecture.md#上游同步)。
 
 项目许可证见 [LICENSE](LICENSE)，版权声明见 [NOTICE](NOTICE)。第三方组件保留各自许可证。历年公告、鸣谢及支持资料见[上游资料索引](feedauthor/README.md)。

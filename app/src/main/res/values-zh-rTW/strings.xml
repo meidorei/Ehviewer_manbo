@@ -988,6 +988,8 @@
     <string name="history_info_unlimited">無限制</string>
     <string name="archiver">歸檔器</string>
     <string name="archiver_dialog_current_funds">當前資金：</string>
+    <string name="archiver_dialog_total_gp">累計獲得 %1$d GP</string>
+    <string name="error_unexpected_image_host">圖片網址異常，已停止下載此頁。</string>
     <string name="archiver_dialog_cost">下載成本：  %s</string>
     <string name="archiver_dialog_download_original">下載原始歸檔</string>
     <string name="archiver_dialog_download_resample">下載重採樣歸檔</string>

@@ -339,8 +339,7 @@ public class DownloadFragment extends PreferenceFragmentCompat implements
 
     private void updateDownloadTimeoutSummary(@Nullable Preference preference) {
         if (preference != null) {
-            int timeout = Settings.getDownloadTimeout();
-            int seconds = timeout == 0 ? Settings.DEFAULT_DOWNLOAD_TIMEOUT : timeout;
+            int seconds = Settings.getEffectiveDownloadTimeout();
             preference.setSummary(getString(R.string.settings_download_timeout_summary, seconds));
         }
     }

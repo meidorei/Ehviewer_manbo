@@ -844,6 +844,8 @@
     <string name="history_info_unlimited">Unlimited</string>
     <string name="archiver">Archiver</string>
     <string name="archiver_dialog_current_funds">Current Funds:</string>
+    <string name="archiver_dialog_total_gp">Total GP earned — %1$d</string>
+    <string name="error_unexpected_image_host">Unexpected image host. Download stopped.</string>
     <string name="archiver_dialog_download_original">Download Original Archive</string>
     <string name="archiver_dialog_download_resample">Download Resample Archive</string>
     <string name="archiver_dialog_size">Estimated Size:  %s</string>

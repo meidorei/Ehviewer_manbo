@@ -136,9 +136,14 @@ schema 16→17 为跨站已读和分页缺口增加本机同步表。迁移恢�
 - 搜索和排序在副本上执行，结果回主线程后按当前 GID 过滤。增删先同步筛选副本并修正页码，再通知适配器。无筛选时保留管理器原列表。合并查询进度时只读现存目录，迟到回调排除已删项目。
 - `DownloadReadingQueue` 保存打开时的候选顺序，主线程复制候选元数据，后台检查文件，切换前再核实下载记录。`READING_QUEUE` 则保存最近阅读和进度。`ReadingQueueEligibility` 要求下载完成、`archiveUri` 为空且本地目录存在。外部归档和 `local-album:` 相册不会进入自动删除队列。
 - 普通和下载阅读器共用 [GLRootView](../app/src/main/java/com/hippo/lib/glview/view/GLRootView.java)。渲染线程在 `eglChooseConfig` 直接返回 `EGL_NOT_INITIALIZED` 时补一次初始化。刷新率控制见 `util/ReadingRefreshRate.java`。
-- [ImageDownloadTimeout](../app/src/main/java/com/hippo/ehviewer/spider/ImageDownloadTimeout.java) 为图片请求设置读超时，旧值 `0` 复用共享客户端。`DownloadTorrentManager.kt` 为 `.torrent` 后缀预留 UTF-8 字节，限制文件名为 255 字节。
+- [ImageDownloadTimeout](../app/src/main/java/com/hippo/ehviewer/spider/ImageDownloadTimeout.java) 对图片和取址请求分别限制连接、读和写的等待时间。设置值 `0` 按默认 10 秒处理。[EhHosts](../app/src/main/java/com/hippo/ehviewer/client/EhHosts.java) 保留自定义和内置地址优先级，DoH 与系统 DNS 在有界线程池中共用一次查询时限。`DownloadTorrentManager.kt` 为 `.torrent` 后缀预留 UTF-8 字节，限制文件名为 255 字节。
+- [SpiderQueen](../app/src/main/java/com/hippo/ehviewer/spider/SpiderQueen.java) 先从预览页获取 pToken，缺失时每个任务最多补查一次多页查看器。保留有效的旧值，缺项不前移。图片页和 showpage 请求共用下载间隔。图片传输失败时按[重试规则](usage.md#图片种子与归档)处理。断流时撤销缓存编辑，直接写文件时只清理本次已打开的目标。
+- [预览解析](../app/src/main/java/com/hippo/ehviewer/client/parser/GalleryDetailParser.java) 按 CSS 横纵偏移定位缩略图，沿用旧版单图解析。相同地址共用 Conaco 的缓存键，单张解码图按每像素 4 字节估算，上限 8 MiB。预览请求只带站点根地址作为来源，错误页不写入缩略图缓存。
+- [列表恢复](../app/src/main/java/com/hippo/widget/ContentLayout.java) 同步保存数据列表副本、分页边界副本与下一页信息。总页数未知时仍推进已加载页数。恢复时检查边界数量、顺序与末尾位置。边界无法还原时把已有条目合为一页，数据已随进程丢失时才重新请求。追更与书签的扫描进度和阅读边界独立管理。
 
 ### 归档与下载恢复
+
+[归档页解析](../app/src/main/java/com/hippo/ehviewer/client/parser/ArchiveParser.java) 使用 `#db` 下的标题和 `dltype` 表单识别原档与重采样。归档页缺少余额时复用侧栏请求，将四项 GP 收入之和标为累计所得。未登录、关闭配额显示或解析不完整时隐藏。关闭对话框会取消选项请求并解绑侧栏回调。
 
 新归档任务的恢复信息存于 `Settings` 的 SharedPreferences。字段调整必须覆盖暂停、继续、进程重启和完成导入。无保存 URL 的旧系统任务由 `LegacyArchiverDownloadCompleter` 处理，新下载器跳过这些任务并保留其记录。
 
@@ -154,10 +159,11 @@ IGNEOUS 刷新使用应用共享网络配置，删除旧值后请求新值。空
 
 ## 上游同步
 
-最近一次有记录的移植是 2026-12-05 的 [`2.0.2.7` 到 `2.0.2.9`](https://github.com/xiaojieonly/Ehviewer_CN_SXJ/compare/2.0.2.7...2.0.2.9)，对应本地 `de1a951`。这是下一次比对的起点。移植功能未必形成 Git 合并提交，不能只靠共同祖先判断进度。
+2026-12-14 在本地 `80cd52b` 基础上比对了上游 [`2.0.2.9` 到 `2.0.2.11`](https://github.com/xiaojieonly/Ehviewer_CN_SXJ/compare/2.0.2.9...2.0.2.11) 的 9 个提交。下次从 `14528362` 开始比对，同时核对已单独移植的[预览修复](https://github.com/xiaojieonly/Ehviewer_CN_SXJ/commit/1c92ca6fee561b3660192b839fe4d7258718e5e3)和上游随后对超时实现的[回滚](https://github.com/xiaojieonly/Ehviewer_CN_SXJ/commit/c43c866bc179c81f6af9629640b15e603664dc8a)。功能移植未必形成 Git 合并提交，不能只靠共同祖先判断进度。
 
 | 上游目标 | 当时记录的对象 | 已纳入和需要保留的差异 |
 | --- | --- | --- |
+| [`2.0.2.11`](https://github.com/xiaojieonly/Ehviewer_CN_SXJ/releases/tag/2.0.2.11) | `14528362f2605c4a536e1a411aeb8702f6a5120d` | 归档、取图与换源、DNS、解码及列表恢复。公告中的预览修复在标签后 `1c92ca6f`。本地保留 OkHttp 分操作超时、Java 版 HomeDetail、AGP 9.3.1、manbo 版本和更新清单 |
 | `2.0.2.9` | `ef6da25779321a78e95dbb83637478fe5a93cbf3` | 阅读器 EGL、归档恢复顺序、图片读超时、下载分页和种子文件名。`2.0.2.8` 的在线列表状态保存改动已在目标标签撤回，当时 `ContentLayout` 与目标一致 |
 | `2.0.2.7` | `b1eab7b4d7cced55490584e71bc3bf3bfc0d925d` | 下载恢复与 JNI 修复，保留本地导入筛选和更新扫描的严格解析。未引入未使用的后台任务骨架及目录时间工具 |
 | `2.0.2.6` | `dfe356244d234c91f2bf65af60903f80b407a838` | 表站图床内置地址与本地导入筛选。保留自定义 Hosts 优先级、IPv6、EX、DoH 及连续阅读逻辑 |

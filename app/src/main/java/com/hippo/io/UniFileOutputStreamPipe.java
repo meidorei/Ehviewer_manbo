@@ -17,13 +17,12 @@
 package com.hippo.io;
 
 import androidx.annotation.NonNull;
-import com.hippo.streampipe.OutputStreamPipe;
 import com.hippo.unifile.UniFile;
 import com.hippo.lib.yorozuya.IOUtils;
 import java.io.IOException;
 import java.io.OutputStream;
 
-public class UniFileOutputStreamPipe implements OutputStreamPipe {
+public class UniFileOutputStreamPipe implements AbortableOutputStreamPipe {
 
     private final UniFile mUniFile;
     private OutputStream mOs;
@@ -51,6 +50,15 @@ public class UniFileOutputStreamPipe implements OutputStreamPipe {
 
         mOs = mUniFile.openOutputStream();
         return mOs;
+    }
+
+    @Override
+    public void abort() {
+        // An open failure must not delete an existing file or a different extension of this page.
+        if (mOs != null) {
+            close();
+            mUniFile.delete();
+        }
     }
 
     @Override

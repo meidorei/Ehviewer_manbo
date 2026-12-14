@@ -31,12 +31,11 @@ import com.hippo.ehviewer.Settings;
 import java.net.InetAddress;
 import java.net.UnknownHostException;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Random;
+import java.util.concurrent.TimeUnit;
 
 import okhttp3.Dns;
 import okhttp3.HttpUrl;
@@ -117,7 +116,7 @@ public class EhHosts implements Dns {
     }
 
     private final Hosts hosts;
-    private static DnsOverHttps dnsOverHttps;
+    private final DnsOverHttps dnsOverHttps;
 
     public EhHosts(Context context) {
         hosts = EhApplication.getHosts(context);
@@ -140,33 +139,23 @@ public class EhHosts implements Dns {
     @Override
     public List<InetAddress> lookup(@NonNull String hostname) throws UnknownHostException {
         List<InetAddress> inetAddresses = hosts.getList(hostname);
-        if (inetAddresses != null && !inetAddresses.isEmpty()) {
-            Collections.shuffle(inetAddresses, new Random(System.currentTimeMillis()));
-            return inetAddresses;
-        }
-        if (Settings.getBuiltInHosts() || Settings.getBuiltEXHosts()) {
+        if ((inetAddresses == null || inetAddresses.isEmpty())
+                && (Settings.getBuiltInHosts() || Settings.getBuiltEXHosts())) {
             inetAddresses = builtInHosts.get(hostname);
-            if (inetAddresses != null) {
-                Collections.shuffle(inetAddresses, new Random(System.currentTimeMillis()));
-                return inetAddresses;
-            }
         }
-        if (Settings.getDoH()) {
-            inetAddresses = dnsOverHttps.lookup(hostname);
-            if (!inetAddresses.isEmpty()) {
-                Collections.shuffle(inetAddresses, new Random(System.currentTimeMillis()));
-                return inetAddresses;
-            }
+        if (inetAddresses == null || inetAddresses.isEmpty()) {
+            boolean useDoH = Settings.getDoH();
+            inetAddresses = TimedDns.lookup(host -> {
+                if (useDoH) {
+                    List<InetAddress> addresses = dnsOverHttps.lookup(host);
+                    if (!addresses.isEmpty()) return addresses;
+                }
+                return Dns.SYSTEM.lookup(host);
+            }, hostname, TimeUnit.SECONDS.toMillis(Settings.getEffectiveDownloadTimeout()));
         }
-        try {
-            inetAddresses = Arrays.asList(InetAddress.getAllByName(hostname));
-            Collections.shuffle(inetAddresses, new Random(System.currentTimeMillis()));
-            return inetAddresses;
-        } catch (NullPointerException e) {
-            UnknownHostException unknownHostException =
-                    new UnknownHostException("Broken system behaviour for dns lookup of " + hostname);
-            unknownHostException.initCause(e);
-            throw unknownHostException;
-        }
+        // Hosts and the built-in map may be shared by concurrent requests.
+        List<InetAddress> shuffled = new ArrayList<>(inetAddresses);
+        Collections.shuffle(shuffled);
+        return shuffled;
     }
 }

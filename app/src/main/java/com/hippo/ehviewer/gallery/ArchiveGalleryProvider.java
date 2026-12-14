@@ -27,7 +27,7 @@ import com.hippo.ehviewer.GetText;
 import com.hippo.ehviewer.R;
 import com.hippo.lib.glgallery.GalleryPageView;
 import com.hippo.lib.image.Image;
-//import com.hippo.lib.image.Image1;
+import com.hippo.lib.yorozuya.IOUtils;
 import com.hippo.unifile.UniFile;
 import com.hippo.unifile.UniRandomAccessFile;
 import com.hippo.util.NaturalComparator;
@@ -267,21 +267,19 @@ public class ArchiveGalleryProvider extends GalleryProvider2 {
         }
 
         try {
-//          BitmapFactory.Options option = new BitmapFactory.Options();
-//          if (stream.available()>40960){
-//            option.inSampleSize = 4;
-//          }
-//          Bitmap bitmap = BitmapFactory.decodeStream(stream,null,option);
-//          BitmapDrawable drawable = new BitmapDrawable(EhApplication.getInstance().getResources(),bitmap);
-//          Image image = Image.decode(drawable, false);
-          Image image = Image.decode(BitmapDrawable.createFromStream(stream,null), false);
-//            Image imag = Image1.decode(stream, true);
+          Image image;
+          try {
+            image = Image.decode(BitmapDrawable.createFromStream(stream, null), false);
+          } catch (OutOfMemoryError e) {
+            image = null;
+          }
           if (image != null) {
             notifyPageSucceed(index, image);
           } else {
             notifyPageFailed(index, GetText.getString(R.string.error_decoding_failed));
           }
         } finally {
+          IOUtils.closeQuietly(stream);
           decodingIndex.lazySet(GalleryPageView.INVALID_INDEX);
         }
       }

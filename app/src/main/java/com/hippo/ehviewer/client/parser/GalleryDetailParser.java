@@ -78,10 +78,10 @@ public class GalleryDetailParser {
     private static final Pattern PATTERN_PAGES = Pattern.compile("<tr><td[^<>]*>Length:</td><td[^<>]*>([\\d,]+) pages</td></tr>");
     private static final Pattern PATTERN_PREVIEW_PAGES = Pattern.compile("<td[^>]+><a[^>]+>([\\d,]+)</a></td><td[^>]+>(?:<a[^>]+>)?&gt;(?:</a>)?</td>");
     private static final Pattern PATTERN_NORMAL_PREVIEW = Pattern.compile("<div class=\"gdtm\"[^<>]*><div[^<>]*width:(\\d+)[^<>]*height:(\\d+)[^<>]*\\((.+?)\\)[^<>]*-(\\d+)px[^<>]*><a[^<>]*href=\"(.+?)\"[^<>]*><img alt=\"([\\d,]+)\"");
-    private static final Pattern PATTERN_NORMAL_PREVIEW_NEW = Pattern.compile("<a href=\"(.+?)\">[^<>]*<div[^<>]*title=\"Page (\\d+):[^<>]*width:(\\d+)[^<>]*height:(\\d+)[^<>]*\\((.+?)\\)[^<>]*\"></div>[^<>]*</a>");
-    private static final Pattern PATTERN_NORMAL_PREVIEW_NEW_WITH_LABEL = Pattern.compile("<a href=\"(.+?)\">[^<>]*<div>[^<>]*<div[^<>]*title=\"Page (\\d+):[^<>]*width:(\\d+)[^<>]*height:(\\d+)[^<>]*\\((.+?)\\)[^<>]*\">");
-    private static final Pattern PATTERN_SMALL_PREVIEW = Pattern.compile("<a href=\"(.+?)\">[^<>]*<div[^<>]*title=\"Page (\\d+):[^<>]*width:(\\d+)[^<>]*height:(\\d+)[^<>]*\\((.+?)\\)[^<>]*-(\\d+)px[^<>]*>");
-    private static final Pattern PATTERN_SMALL_PREVIEW_WITH_LABEL = Pattern.compile("<a href=\"(.+?)\">[^<>]*<div>[^<>]*<div[^<>]*title=\"Page (\\d+):[^<>]*width:(\\d+)[^<>]*height:(\\d+)[^<>]*\\((.+?)\\)[^<>]*-(\\d+)px[^<>]*>");
+    private static final Pattern PREVIEW_POSITION = Pattern.compile("^Page ([\\d,]+):");
+    private static final Pattern PREVIEW_STYLE = Pattern.compile(
+            "width:\\s*(\\d+)px[^;]*;\\s*height:\\s*(\\d+)px.*?url\\(\\s*['\"]?([^'\")]+)['\"]?\\s*\\)"
+                    + "(?:\\s+(-?\\d+)(?:px)?(?:\\s+(-?\\d+)(?:px)?)?)?");
     private static final Pattern PATTERN_LARGE_PREVIEW = Pattern.compile("<div class=\"gdtl\".+?<a href=\"(.+?)\"><img alt=\"([\\d,]+)\".+?src=\"(.+?)\"");
     private static final Pattern PATTERN_LARGE_PREVIEW_NEW = Pattern.compile("<a href=\"(.+?)\">[^<>]*<div title=\"Page (\\d+):[^<>]*\\((.+?)\\)[^<>]*0 0[^<>]*>");
     private static final Pattern PATTERN_ARCHIVE_DOWNLOAD = Pattern.compile("onclick=\"return popUp('(.*)',480,320)\">Archive Download</a>");
@@ -138,7 +138,7 @@ public class GalleryDetailParser {
         galleryDetail.previewSet = parsePreviewSet(document, body);//获取画廊浏览参数（如：之前有观看则从上次看到的位置开始）
         galleryDetail.SpiderInfoPages = parsePages(body);
         galleryDetail.SpiderInfoPreviewPages = parsePreviewPages(body);
-        galleryDetail.SpiderInfoPreviewSet = parsePreviewSet(body);
+        galleryDetail.SpiderInfoPreviewSet = galleryDetail.previewSet;
         return galleryDetail;
     }
 
@@ -660,28 +660,31 @@ public class GalleryDetailParser {
     }
 
     public static PreviewSet parsePreviewSet(Document d, String body) {
+        Elements containers = d.getElementsByClass("gt200");
+        if (containers.isEmpty()) containers = d.getElementsByClass("gt100");
+        Elements tiles = containers.isEmpty() ? d.select("div[title][style]") : containers.select("div[title][style]");
+        NormalPreviewSet previews = new NormalPreviewSet();
+        for (Element tile : tiles) {
+            Matcher page = PREVIEW_POSITION.matcher(tile.attr("title"));
+            Matcher style = PREVIEW_STYLE.matcher(tile.attr("style"));
+            if (!page.find() || !style.find()) continue;
+            Element link = tile.closest("a[href]");
+            if (link == null) continue;
+            int position = ParserUtils.parseInt(page.group(1), 0) - 1;
+            int width = ParserUtils.parseInt(style.group(1), 0);
+            int height = ParserUtils.parseInt(style.group(2), 0);
+            if (position < 0 || width <= 0 || height <= 0) continue;
 
-        String previewClass;
-        previewClass = d.getElementsByClass("gt200").html();
-        if (previewClass.isEmpty()) {
-            previewClass = d.getElementsByClass("gt100").html();
+            // CSS positions refer to the whole sheet. Either axis may be zero or omitted.
+            int x = Math.abs(ParserUtils.parseInt(style.group(4), 0));
+            int y = Math.abs(ParserUtils.parseInt(style.group(5), 0));
+            previews.addItem(position, style.group(3).trim(), x, y, width, height, link.attr("href"));
         }
-        PreviewSet previewSet;
-        try {
-            previewSet = parseNormalPreviewSet(previewClass.isEmpty() ? body : previewClass);
-            if (previewSet.size() == 0) {
-                previewSet = parseLargePreviewSet(previewClass.isEmpty() ? body : previewClass);
-            }
-            if (previewSet.size() == 0) {
-                throw new ParseException("加载预览图失败", previewClass);
-            }
-            return previewSet;
-//            return parseLargePreviewSet(d, body);
-        } catch (ParseException e) {
-            ExceptionUtils.throwIfFatal(e);
-            return new NormalPreviewSet();
-//            return parseNormalPreviewSet(body);
-        }
+        if (previews.size() > 0) return previews;
+
+        String html = containers.isEmpty() ? body : containers.html();
+        PreviewSet legacy = parseNormalPreviewSet(html);
+        return legacy.size() > 0 ? legacy : parseLargePreviewSet(html);
     }
 
     public static PreviewSet parsePreviewSet(String body) {
@@ -722,77 +725,28 @@ public class GalleryDetailParser {
     /**
      * Parse normal previews with regular expressions
      */
-    private static NormalPreviewSet parseNormalPreviewSet(String body) throws ParseException {
-
-        Matcher m = PATTERN_SMALL_PREVIEW.matcher(body);
+    private static NormalPreviewSet parseNormalPreviewSet(String body) {
         NormalPreviewSet normalPreviewSet = new NormalPreviewSet();
-        parserNewPreview(m, normalPreviewSet);
-
-        if (normalPreviewSet.size() == 0) {
-            m = PATTERN_NORMAL_PREVIEW_NEW.matcher(body);
-            parserNewPreview(m, normalPreviewSet);
-        }
-        if (normalPreviewSet.size() == 0) {
-            m = PATTERN_SMALL_PREVIEW_WITH_LABEL.matcher(body);
-            parserNewPreview(m, normalPreviewSet);
-        }
-        if (normalPreviewSet.size() == 0) {
-            m = PATTERN_NORMAL_PREVIEW_NEW_WITH_LABEL.matcher(body);
-            parserNewPreview(m, normalPreviewSet);
-        }
-
-        if (normalPreviewSet.size() == 0) {
-            m = PATTERN_NORMAL_PREVIEW.matcher(body);
-            while (m.find()) {
-                int position = ParserUtils.parseInt(m.group(6), 0) - 1;
-                if (position < 0) {
-                    continue;
-                }
-                String imageUrl = ParserUtils.trim(m.group(3));
-                int xOffset = ParserUtils.parseInt(m.group(4), 0);
-                int yOffset = 0;
-                int width = ParserUtils.parseInt(m.group(1), 0);
-                if (width <= 0) {
-                    continue;
-                }
-                int height = ParserUtils.parseInt(m.group(2), 0);
-                if (height <= 0) {
-                    continue;
-                }
-                String pageUrl = ParserUtils.trim(m.group(5));
-                normalPreviewSet.addItem(position, imageUrl, xOffset, yOffset, width, height, pageUrl);
-            }
-        }
-
-        return normalPreviewSet;
-    }
-
-    private static void parserNewPreview(Matcher m, NormalPreviewSet normalPreviewSet) {
+        Matcher m = PATTERN_NORMAL_PREVIEW.matcher(body);
         while (m.find()) {
-            int position = ParserUtils.parseInt(m.group(2), 0) - 1;
+            int position = ParserUtils.parseInt(m.group(6), 0) - 1;
             if (position < 0) {
                 continue;
             }
-            String imageUrl = ParserUtils.trim(m.group(5));
-            int xOffset;
-            if (m.groupCount() < 6) {
-                xOffset = 0;
-            } else {
-                xOffset = ParserUtils.parseInt(m.group(6), 0);
-            }
-
+            String imageUrl = ParserUtils.trim(m.group(3));
+            int xOffset = ParserUtils.parseInt(m.group(4), 0);
             int yOffset = 0;
-            int width = ParserUtils.parseInt(m.group(3), 0);
+            int width = ParserUtils.parseInt(m.group(1), 0);
             if (width <= 0) {
                 continue;
             }
-            int height = ParserUtils.parseInt(m.group(4), 0);
+            int height = ParserUtils.parseInt(m.group(2), 0);
             if (height <= 0) {
                 continue;
             }
-            String pageUrl = ParserUtils.trim(m.group(1));
+            String pageUrl = ParserUtils.trim(m.group(5));
             normalPreviewSet.addItem(position, imageUrl, xOffset, yOffset, width, height, pageUrl);
         }
+        return normalPreviewSet;
     }
-
 }

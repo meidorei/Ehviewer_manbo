@@ -185,6 +185,7 @@ public class ContentLayout extends FrameLayout {
         private static final String KEY_START_PAGE = "start_page";
         private static final String KEY_END_PAGE = "end_page";
         private static final String KEY_PAGES = "pages";
+        private static final String KEY_NEXT_PAGE = "next_page";
         private static final String KEY_RESULT_COUNT = "result_count";
         private static final String KEY_FIRST_HREF = "first_href";
         private static final String KEY_PREV_HREF = "prev_href";
@@ -506,6 +507,7 @@ public class ContentLayout extends FrameLayout {
         }
 
         public void onGetPageData(int taskId, GalleryListParser.Result result, List<E> data) {
+            if (!isCurrentTask(taskId)) return;
             if (mCurrentTaskType != TYPE_NEXT_PAGE_KEEP_POS && mCurrentTaskType != TYPE_NEXT_PAGE) {
                 firstHref = result.firstHref;
                 prevHref = result.prevHref;
@@ -519,6 +521,7 @@ public class ContentLayout extends FrameLayout {
         }
 
         public void onGetPageData(int taskId, FavoritesParser.Result result, List<E> data) {
+            if (!isCurrentTask(taskId)) return;
             if (mCurrentTaskType != TYPE_NEXT_PAGE_KEEP_POS && mCurrentTaskType != TYPE_NEXT_PAGE) {
                 firstHref = result.firstHref;
                 prevHref = result.prevHref;
@@ -557,7 +560,7 @@ public class ContentLayout extends FrameLayout {
         }
 
         private void onTypeRefreshPage(int pages, int nextPage, List<E> data) {
-            if (mCurrentTaskPage < mStartPage || mCurrentTaskPage >= mEndPage) {
+            if (!pageDividerCovers(mCurrentTaskPage)) {
                 Log.e(TAG, "TYPE_REFRESH_PAGE, but mCurrentTaskPage = " + mCurrentTaskPage +
                         ", mStartPage = " + mStartPage + ", mEndPage = " + mEndPage);
                 return;
@@ -567,7 +570,7 @@ public class ContentLayout extends FrameLayout {
                 mNextPage = nextPage;
             }
 
-            mPages = Math.max(mEndPage, pages);
+            mPages = ContentPageWindow.pageCount(pages, mEndPage);
 
             int oldIndexStart = mCurrentTaskPage == mStartPage ? 0 : mPageDivider.get(mCurrentTaskPage - mStartPage - 1);
             int oldIndexEnd = mPageDivider.get(mCurrentTaskPage - mStartPage);
@@ -609,8 +612,9 @@ public class ContentLayout extends FrameLayout {
         }
 
         private void onTypeSomeWhere(int pages, int nextPage, List<E> data) {
-            mStartPage = mCurrentTaskPage;
-            mEndPage = mCurrentTaskPage + 1;
+            // Cursor jumps use a negative task code, not a page index.
+            mStartPage = Math.max(0, mCurrentTaskPage);
+            mEndPage = mStartPage + 1;
             mNextPage = nextPage;
             mPages = pages;
             mPageDivider.clear();
@@ -654,11 +658,9 @@ public class ContentLayout extends FrameLayout {
             int dataSize = data.size();
             int oldDataSize = mData.size();
             mPageDivider.add(oldDataSize + dataSize);
-            if (nextPage > -1 || pages > -1) {
-                mEndPage++;
-                mNextPage = nextPage;
-                mPages = Math.max(mEndPage, pages);
-            }
+            mEndPage++;
+            if (nextPage >= 0 || pages >= 0) mNextPage = nextPage;
+            mPages = ContentPageWindow.pageCount(pages >= 0 ? pages : mPages, mEndPage);
 
             if (data.isEmpty()) {
                 if (mData.isEmpty()) {
@@ -717,9 +719,13 @@ public class ContentLayout extends FrameLayout {
                 mPageDivider.set(i, mPageDivider.get(i) + dataSize);
             }
             mPageDivider.add(0, dataSize);
-            mStartPage--;
-            mPages = Math.max(mEndPage, pages);
-            // assert mStartPage >= 0
+            if (mStartPage > 0) {
+                mStartPage--;
+            } else {
+                // Prepending by URL when the server supplies no page number.
+                mEndPage++;
+            }
+            mPages = ContentPageWindow.pageCount(pages, mEndPage);
 
             if (data.isEmpty()) {
                 if (mData.isEmpty()) {
@@ -925,6 +931,10 @@ public class ContentLayout extends FrameLayout {
             mRefreshLayout.setFooterRefreshing(false);
         }
 
+        private boolean pageDividerCovers(int page) {
+            return page >= mStartPage && page < mEndPage && page - mStartPage < mPageDivider.size();
+        }
+
         private int getPageStart(int page) {
             if (mStartPage == page) {
                 return 0;
@@ -982,7 +992,7 @@ public class ContentLayout extends FrameLayout {
 //                getPageData(mCurrentTaskId, mCurrentTaskType, mCurrentTaskPage);
             } else if (page < 0 || page >= mPages) {
                 throw new IndexOutOfBoundsException("Page count is " + mPages + ", page is " + page);
-            } else if (page >= mStartPage && page < mEndPage) {
+            } else if (pageDividerCovers(page)) {
                 cancelCurrentTask();
 
                 int position = getPageStart(page);
@@ -1031,14 +1041,16 @@ public class ContentLayout extends FrameLayout {
                 app.removeGlobalStuff(mSavedDataId);
                 mSavedDataId = IntIdGenerator.INVALID_ID;
             }
-            mSavedDataId = app.putGlobalStuff(mData);
+            // Snapshot positions and membership together, even before Bundle is parcelled.
+            mSavedDataId = app.putGlobalStuff(new ArrayList<>(mData));
             bundle.putInt(KEY_DATA, mSavedDataId);
 
             bundle.putInt(KEY_NEXT_ID, mIdGenerator.nextId());
-            bundle.putParcelable(KEY_PAGE_DIVIDER, mPageDivider);
+            bundle.putParcelable(KEY_PAGE_DIVIDER, ContentPageWindow.snapshot(mPageDivider));
             bundle.putInt(KEY_START_PAGE, mStartPage);
             bundle.putInt(KEY_END_PAGE, mEndPage);
             bundle.putInt(KEY_PAGES, mPages);
+            bundle.putInt(KEY_NEXT_PAGE, mNextPage);
             bundle.putString(KEY_RESULT_COUNT, resultCount);
             bundle.putString(KEY_FIRST_HREF, firstHref);
             bundle.putString(KEY_PREV_HREF, prevHref);
@@ -1059,30 +1071,33 @@ public class ContentLayout extends FrameLayout {
                 if (mSavedDataId != IntIdGenerator.INVALID_ID) {
                     newData = (ArrayList<E>) app.removeGlobalStuff(mSavedDataId);
                     mSavedDataId = IntIdGenerator.INVALID_ID;
-                    if (newData != null) {
-                        mData = newData;
-                    }
                 }
 
                 mIdGenerator.setNextId(bundle.getInt(KEY_NEXT_ID));
-                mPageDivider = bundle.getParcelable(KEY_PAGE_DIVIDER);
-                mStartPage = bundle.getInt(KEY_START_PAGE);
-                mEndPage = bundle.getInt(KEY_END_PAGE);
-                mPages = bundle.getInt(KEY_PAGES);
-                resultCount = bundle.getString(KEY_RESULT_COUNT);
-                firstHref = bundle.getString(KEY_FIRST_HREF);
-                prevHref = bundle.getString(KEY_PREV_HREF);
-                nextHref = bundle.getString(KEY_NEXT_HREF);
-                lastHref = bundle.getString(KEY_LAST_HREF);
-
-                notifyDataSetChanged();
-
                 if (newData == null) {
+                    mData.clear();
+                    onClearData();
                     mPageDivider.clear();
-                    mStartPage = 0;
-                    mEndPage = 0;
-                    mPages = 0;
+                    mStartPage = mEndPage = mPages = mNextPage = 0;
+                    resultCount = firstHref = prevHref = nextHref = lastHref = null;
+                    notifyDataSetChanged();
                     firstRefresh();
+                } else {
+                    mData = newData;
+                    ContentPageWindow window = new ContentPageWindow(bundle.getInt(KEY_START_PAGE),
+                            bundle.getInt(KEY_END_PAGE), bundle.getInt(KEY_PAGES),
+                            bundle.getParcelable(KEY_PAGE_DIVIDER), mData.size());
+                    mPageDivider = window.dividers;
+                    mStartPage = window.start;
+                    mEndPage = window.end;
+                    mPages = window.pages;
+                    mNextPage = bundle.getInt(KEY_NEXT_PAGE);
+                    resultCount = bundle.getString(KEY_RESULT_COUNT);
+                    firstHref = bundle.getString(KEY_FIRST_HREF);
+                    prevHref = bundle.getString(KEY_PREV_HREF);
+                    nextHref = bundle.getString(KEY_NEXT_HREF);
+                    lastHref = bundle.getString(KEY_LAST_HREF);
+                    notifyDataSetChanged();
                 }
 
                 return bundle.getParcelable(KEY_SUPER);

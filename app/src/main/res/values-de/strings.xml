@@ -881,6 +881,8 @@
     <string name="history_info_unlimited">Unbegrenzt</string>
     <string name="archiver">Archiver</string>
     <string name="archiver_dialog_current_funds">Aktuelle Mittel:</string>
+    <string name="archiver_dialog_total_gp">Insgesamt verdiente GP — %1$d</string>
+    <string name="error_unexpected_image_host">Unerwarteter Bildserver. Download gestoppt.</string>
     <string name="archiver_dialog_cost">Download-Kosten:  %s</string>
     <string name="archiver_dialog_download_original">Original-Archiv herunterladen</string>
     <string name="archiver_dialog_download_resample">Neu abgetastetes Archiv herunterladen</string>

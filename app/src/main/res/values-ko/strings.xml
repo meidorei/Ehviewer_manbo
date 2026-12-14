@@ -935,6 +935,8 @@
     <string name="history_info_unlimited">무제한</string>
     <string name="archiver">아카이버</string>
     <string name="archiver_dialog_current_funds">현재 자금:</string>
+    <string name="archiver_dialog_total_gp">누적 획득 GP %1$d</string>
+    <string name="error_unexpected_image_host">알 수 없는 이미지 서버로 연결되어 다운로드를 중지했습니다.</string>
     <string name="archiver_dialog_cost">다운로드 비용:  %s</string>
     <string name="archiver_dialog_download_original">원본 아카이브 다운로드</string>
     <string name="archiver_dialog_download_resample">리샘플 아카이브 다운로드</string>

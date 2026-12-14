@@ -31,10 +31,10 @@ import com.hippo.ehviewer.client.EhCacheKeyFactory;
 import com.hippo.ehviewer.client.EhUtils;
 import com.hippo.ehviewer.client.data.GalleryInfo;
 import com.hippo.ehviewer.gallery.GalleryProvider2;
+import com.hippo.io.AbortableOutputStreamPipe;
 import com.hippo.io.UniFileInputStreamPipe;
 import com.hippo.io.UniFileOutputStreamPipe;
 import com.hippo.streampipe.InputStreamPipe;
-import com.hippo.streampipe.OutputStreamPipe;
 import com.hippo.unifile.FilenameFilter;
 import com.hippo.unifile.UniFile;
 import com.hippo.lib.yorozuya.FileUtils;
@@ -393,7 +393,7 @@ public final class SpiderDen {
     }
 
     @Nullable
-    private OutputStreamPipe openCacheOutputStreamPipe(int index) {
+    private AbortableOutputStreamPipe openCacheOutputStreamPipe(int index) {
         if (sCache == null) {
             return null;
         }
@@ -406,7 +406,7 @@ public final class SpiderDen {
      * @param extension without dot
      */
     @Nullable
-    private OutputStreamPipe openDownloadOutputStreamPipe(int index, @Nullable String extension) {
+    private AbortableOutputStreamPipe openDownloadOutputStreamPipe(int index, @Nullable String extension) {
         UniFile dir = getDownloadDir();
         if (dir == null) {
             return null;
@@ -426,10 +426,10 @@ public final class SpiderDen {
     }
 
     @Nullable
-    public OutputStreamPipe openOutputStreamPipe(int index, @Nullable String extension) {
+    public AbortableOutputStreamPipe openOutputStreamPipe(int index, @Nullable String extension) {
         if (mMode == SpiderQueen.MODE_READ) {
             if (shouldSyncDownloadWhileReading() && ensureDownloadDirExists()) {
-                OutputStreamPipe pipe = openDownloadOutputStreamPipe(index, extension);
+                AbortableOutputStreamPipe pipe = openDownloadOutputStreamPipe(index, extension);
                 if (pipe != null) {
                     return pipe;
                 }

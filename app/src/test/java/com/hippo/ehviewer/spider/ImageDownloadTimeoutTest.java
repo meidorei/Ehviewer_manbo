@@ -34,6 +34,18 @@ public class ImageDownloadTimeoutTest {
         assertEquals(250, base.readTimeoutMillis());
     }
 
+    @Test public void appliesIdleTimeoutWithoutChangingTheSharedClient() {
+        OkHttpClient redirects = base.newBuilder().callTimeout(20, TimeUnit.SECONDS).build();
+        OkHttpClient image = ImageDownloadTimeout.clientFor(redirects, 10);
+        assertEquals(10000, image.connectTimeoutMillis());
+        assertEquals(10000, image.readTimeoutMillis());
+        assertEquals(10000, image.writeTimeoutMillis());
+        assertEquals(0, image.callTimeoutMillis());
+        assertEquals(20000, redirects.callTimeoutMillis());
+        assertEquals(250, redirects.readTimeoutMillis());
+        assertSame(image, ImageDownloadTimeout.clientFor(image, 10));
+    }
+
     @Test public void slowContinuousResponseCanOutlastTheConfiguredTimeout() throws Exception {
         ExecutorService worker = Executors.newSingleThreadExecutor();
         try (ServerSocket server = listen()) {

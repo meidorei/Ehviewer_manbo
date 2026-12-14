@@ -897,6 +897,8 @@
     <string name="history_info_unlimited">無制限</string>
     <string name="archiver">アーカイブ</string>
     <string name="archiver_dialog_current_funds">現在の Funds:</string>
+    <string name="archiver_dialog_total_gp">累計獲得 GP　%1$d</string>
+    <string name="error_unexpected_image_host">画像の取得先が不明なため、ダウンロードを停止しました。</string>
     <string name="archiver_dialog_cost">ダウンロードコスト:  %s</string>
     <string name="archiver_dialog_download_original">オリジナルのアーカイブをダウンロード</string>
     <string name="archiver_dialog_download_resample">リサンプルアーカイブをダウンロード</string>

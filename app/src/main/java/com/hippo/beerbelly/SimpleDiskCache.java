@@ -21,8 +21,8 @@ import android.util.Log;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
+import com.hippo.io.AbortableOutputStreamPipe;
 import com.hippo.streampipe.InputStreamPipe;
-import com.hippo.streampipe.OutputStreamPipe;
 
 import java.io.File;
 import java.io.IOException;
@@ -333,7 +333,7 @@ public class SimpleDiskCache {
     }
 
     @NonNull
-    public OutputStreamPipe getOutputStreamPipe(@NonNull String key) {
+    public AbortableOutputStreamPipe getOutputStreamPipe(@NonNull String key) {
         String diskKey = hashKeyForDisk(key);
         return new CacheOutputStreamPipe(diskKey);
     }
@@ -398,11 +398,12 @@ public class SimpleDiskCache {
         }
     }
 
-    private class CacheOutputStreamPipe implements OutputStreamPipe {
+    private class CacheOutputStreamPipe implements AbortableOutputStreamPipe {
 
         private final String mKey;
         private CounterLock mLock;
         private DiskLruCache.Editor mCurrentEditor;
+        private OutputStream mCurrentStream;
 
         private CacheOutputStreamPipe(String key) {
             mKey = key;
@@ -451,6 +452,7 @@ public class SimpleDiskCache {
             try {
                 os = editor.newOutputStream(0);
                 mCurrentEditor = editor;
+                mCurrentStream = os;
                 return os;
             } catch (IOException e) {
                 // Get trouble
@@ -464,8 +466,20 @@ public class SimpleDiskCache {
         }
 
         @Override
+        public void abort() {
+            if (mCurrentEditor != null) {
+                Util.closeQuietly(mCurrentStream);
+                mCurrentStream = null;
+                mCurrentEditor.abortUnlessCommitted();
+                mCurrentEditor = null;
+            }
+        }
+
+        @Override
         public void close() {
             if (mCurrentEditor != null) {
+                Util.closeQuietly(mCurrentStream);
+                mCurrentStream = null;
                 try {
                     mCurrentEditor.commit();
                 } catch (IOException e) {

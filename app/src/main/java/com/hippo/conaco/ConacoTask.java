@@ -24,6 +24,7 @@ import androidx.annotation.Nullable;
 import androidx.annotation.UiThread;
 
 import com.hippo.beerbelly.SimpleDiskCache;
+import com.hippo.ehviewer.client.EhImageRequest;
 import com.hippo.streampipe.InputStreamPipe;
 import com.hippo.streampipe.OutputStreamPipe;
 
@@ -49,6 +50,7 @@ public class ConacoTask<V> {
     private final WeakReference<Unikery<V>> mUnikeryWeakReference;
     private final String mKey;
     private final String mUrl;
+    private final String mPageUrl;
     private final DataContainer mDataContainer;
     private final boolean mUseMemoryCache;
     private final boolean mUseDiskCache;
@@ -72,6 +74,7 @@ public class ConacoTask<V> {
         mUnikeryWeakReference = new WeakReference<>(builder.mUnikery);
         mKey = builder.mKey;
         mUrl = builder.mUrl;
+        mPageUrl = builder.mPageUrl;
         mDataContainer = builder.mDataContainer;
         mUseMemoryCache = builder.mUseMemoryCache;
         mUseDiskCache = builder.mUseDiskCache;
@@ -350,15 +353,16 @@ public class ConacoTask<V> {
             }
 
             V value;
-            InputStream is = null;
+            Response response = null;
             try {
-                // Load it from internet
-                Request request = new Request.Builder().url(mUrl).build();
+                Request request = EhImageRequest.preview(mUrl, mPageUrl);
                 mCall = mOkHttpClient.newCall(request);
-
-                Response response = mCall.execute();
+                response = mCall.execute();
                 ResponseBody body = response.body();
-                is = body.byteStream();
+                if (!response.isSuccessful() || body == null) return null;
+                if (mPageUrl != null && (!EhImageRequest.isImage(body.contentType())
+                        || !EhImageRequest.matches(request.url(), response))) return null;
+                InputStream is = body.byteStream();
 
                 if (isNotNecessary(this)) {
                     return null;
@@ -419,13 +423,7 @@ public class ConacoTask<V> {
                 return null;
             } finally {
                 mCall = null;
-                try {
-                    if (is != null) {
-                        is.close();
-                    }
-                } catch (IOException e) {
-                    // Ignore
-                }
+                if (response != null) response.close();
             }
         }
 
@@ -466,6 +464,7 @@ public class ConacoTask<V> {
         private Unikery<T> mUnikery;
         private String mKey;
         private String mUrl;
+        private String mPageUrl;
         private DataContainer mDataContainer;
         private boolean mUseMemoryCache = true;
         private boolean mUseDiskCache = true;
@@ -508,6 +507,11 @@ public class ConacoTask<V> {
 
         public String getUrl() {
             return mUrl;
+        }
+
+        public Builder<T> setPageUrl(String pageUrl) {
+            mPageUrl = pageUrl;
+            return this;
         }
 
         public Builder<T> setDataContainer(DataContainer dataContainer) {

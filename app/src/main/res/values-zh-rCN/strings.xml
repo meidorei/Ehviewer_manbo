@@ -1043,6 +1043,8 @@
     <string name="history_info_unlimited">无限制</string>
     <string name="archiver">档案</string>
     <string name="archiver_dialog_current_funds">当前拥有:</string>
+    <string name="archiver_dialog_total_gp">累计获得 %1$d GP</string>
+    <string name="error_unexpected_image_host">图片地址异常，已停止下载此页。</string>
     <string name="archiver_dialog_download_original">下载原始档案</string>
     <string name="archiver_dialog_download_resample">下载压缩档案</string>
     <string name="archiver_dialog_size">预计大小:  %s</string>

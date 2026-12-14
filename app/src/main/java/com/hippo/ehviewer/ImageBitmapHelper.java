@@ -31,7 +31,8 @@ import java.io.IOException;
 public class ImageBitmapHelper implements ValueHelper<Image> {
     private static final String TAG = "ImageBitmapHelper";
 
-    private static final int MAX_CACHE_SIZE = 512 * 512;
+    // Keep a 4000 x 292 preview sheet in the existing thumbnail LRU for all its tiles.
+    private static final int MAX_CACHE_BYTES = 8 * 1024 * 1024;
 
     @Nullable
     @Override
@@ -89,8 +90,7 @@ public class ImageBitmapHelper implements ValueHelper<Image> {
     @Override
     public boolean useMemoryCache(@NonNull String key, Image value) {
         if (value != null) {
-            return value.getWidth() * value.getHeight() <= MAX_CACHE_SIZE
-                    /* value.getByteCount() <= MAX_CACHE_BYTE_COUNT TODO Update Image */;
+            return (long) value.getWidth() * value.getHeight() <= MAX_CACHE_BYTES / 4;
         } else {
             return true;
         }

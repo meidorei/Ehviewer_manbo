@@ -528,7 +528,6 @@ public class EhEngine {
     public static GalleryDetail getGalleryDetail(@Nullable EhClient.Task task, OkHttpClient okHttpClient,
                                                  String url) throws Throwable {
         String referer = EhUrl.getReferer();
-        Log.d(TAG, url);
         Request request = new EhRequestBuilder(url, referer).build();
         Call call = okHttpClient.newCall(request);
 
@@ -562,7 +561,6 @@ public class EhEngine {
     public static Pair<PreviewSet, Integer> getPreviewSet(
             @Nullable EhClient.Task task, OkHttpClient okHttpClient, String url) throws Throwable {
         String referer = EhUrl.getReferer();
-        Log.d(TAG, url);
         Request request = new EhRequestBuilder(url, referer).build();
         Call call = okHttpClient.newCall(request);
 
@@ -1055,7 +1053,6 @@ public class EhEngine {
     public static ArchiverData getArchiver(@Nullable EhClient.Task task, OkHttpClient okHttpClient,
                                            String url, long gid, String token) throws Throwable {
         String referer = EhUrl.getGalleryDetailUrl(gid, token);
-        Log.d(TAG, url);
         Request request = new EhRequestBuilder(url, referer).build();
         Call call = okHttpClient.newCall(request);
 
@@ -1146,7 +1143,6 @@ public class EhEngine {
         FormBody.Builder builder = new FormBody.Builder();
         builder.add("dltype", dltype);
         builder.add("dlcheck", dlcheck);
-        Log.d(TAG, url);
         Request request = new EhRequestBuilder(url, referer, origin)
                 .post(builder.build())
                 .build();
@@ -1401,7 +1397,6 @@ public class EhEngine {
     public static GalleryPageParser.Result getGalleryPage(@Nullable EhClient.Task task,
                                                           OkHttpClient okHttpClient, String url, long gid, String token) throws Throwable {
         String referer = EhUrl.getGalleryDetailUrl(gid, token);
-        Log.d(TAG, url);
         Request request = new EhRequestBuilder(url, referer).build();
         Call call = okHttpClient.newCall(request);
 

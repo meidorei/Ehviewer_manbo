@@ -862,6 +862,8 @@
     <string name="history_info_unlimited">ไม่จำกัด</string>
     <string name="archiver">Archiver</string>
     <string name="archiver_dialog_current_funds">เงินทุนปัจจุบัน:</string>
+    <string name="archiver_dialog_total_gp">GP ที่ได้รับทั้งหมด %1$d</string>
+    <string name="error_unexpected_image_host">หยุดดาวน์โหลดเนื่องจากพบเซิร์ฟเวอร์รูปภาพที่ไม่รู้จัก</string>
     <string name="archiver_dialog_cost">ค่าใช้จ่ายในการดาวน์โหลด:  %s</string>
     <string name="archiver_dialog_download_original">ดาวน์โหลดไฟล์บีบอัดต้นฉบับ</string>
     <string name="archiver_dialog_download_resample">ดาวน์โหลดไฟล์บีบอัดที่ปรับขนาดแล้ว</string>

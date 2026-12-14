@@ -41,7 +41,15 @@ class Image private constructor(
         source?.let {
             var simpleSize: Int? = null
             if (source.available() > 10485760) {
-                simpleSize = source.available() / 10485760 + 1
+                // 先看宽高。雪碧图又宽又矮，按文件大小抽样会让 CSS 位移和像素对不齐。
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                val mark = source.channel.position()
+                BitmapFactory.decodeStream(source, null, bounds)
+                source.channel.position(mark)
+                val safeScreenHeight = screenHeight.coerceAtLeast(1)
+                if (bounds.outHeight <= 0 || bounds.outHeight > safeScreenHeight) {
+                    simpleSize = source.available() / 10485760 + 1
+                }
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                 val src = ImageDecoder.createSource(
@@ -55,16 +63,13 @@ class Image private constructor(
                         ImageDecoder.decodeDrawable(src) { decoder: ImageDecoder, info: ImageInfo, _: Source ->
                             decoder.allocator =
                                 if (hardware) ALLOCATOR_DEFAULT else ALLOCATOR_SOFTWARE
-                            // Sadly we must use software memory since we need copy it to tile buffer, fuck glgallery
-                            // Idk it will cause how much performance regression
+                            val safeScreenWidth = screenWidth.coerceAtLeast(1)
+                            val safeScreenHeight = screenHeight.coerceAtLeast(1)
                             val screenSize = min(
-                                info.size.width / screenWidth,
-                                info.size.height / screenHeight
+                                info.size.width / safeScreenWidth,
+                                info.size.height / safeScreenHeight
                             ).coerceAtLeast(1)
-                            decoder.setTargetSampleSize(
-                                max(screenSize, simpleSize ?: 1)
-                            )
-                            // Don't
+                            decoder.setTargetSampleSize(max(screenSize, simpleSize ?: 1))
                         }
                 } catch (e: DecodeException) {
                     // ImageDecoder 失败时回退到 BitmapFactory
@@ -250,6 +255,9 @@ class Image private constructor(
         fun decode(stream: FileInputStream, hardware: Boolean = true): Image? {
             try {
                 return Image(stream, hardware = hardware)
+            } catch (_: OutOfMemoryError) {
+                // Let the reader mark just this page as failed.
+                return null
             } catch (e: Exception) {
                 e.printStackTrace()
                 Analytics.recordException(e)
