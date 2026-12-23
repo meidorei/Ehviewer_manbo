@@ -6,7 +6,7 @@
 
 ## 构建参数
 
-2026-12-14 核对 [app/build.gradle](../app/build.gradle)、[根构建文件](../build.gradle)、[gradle.properties](../gradle.properties)、[DaoMaster.java](../app/src/main/java/com/hippo/ehviewer/dao/DaoMaster.java) 和本机 Wrapper 配置。
+2026-12-23 核对 [app/build.gradle](../app/build.gradle)、[根构建文件](../build.gradle)、[gradle.properties](../gradle.properties)、[DaoMaster.java](../app/src/main/java/com/hippo/ehviewer/dao/DaoMaster.java) 和本机 Wrapper 配置。
 
 | 项目 | 配置值 |
 | --- | --- |
@@ -18,11 +18,11 @@
 | ABI | armeabi-v7a、arm64-v8a、x86、x86_64 |
 | namespace | `com.hippo.ehviewer` |
 | Debug applicationId | `com.ehviewer.manbo.debug` |
-| versionName / Debug versionCode | 175 / 175 |
+| versionName / Debug versionCode | 176 / 176 |
 | Release applicationId / versionCode | `com.ehviewer.manbo` / 112（仅配置参考） |
 | GreenDAO schema | 17 |
 
-[v175 最终产物与验证记录](../说明.md#2026-12-05-整合上游-2029-与-debug-v175)保存了当次 APK 大小、完整 SHA-256、签名和测试范围。历史版本在[变更记录](../说明.md)中按日期查找。编译输出会被后续构建覆盖，交付前重新核验实际文件。
+[v176 构建记录](../说明.md#2026-12-23-构建-debug-v176)列出了当次验证范围。历史版本在[变更记录](../说明.md)中按日期查找。编译输出会被后续构建覆盖，交付前重新核验实际文件。
 
 Google Services 和 Crashlytics 插件仅在 `app/google-services.json` 存在时启用。Firebase 依赖仍在构建文件中声明，不能仅凭缺少配置文件判断分析功能是否禁用。
 
@@ -225,6 +225,8 @@ git ls-files -- .private
 缺少忽略规则时先补齐并复查。发现已跟踪文件时停止写入并说明，不使用 `git add -f`。最少采集所需的单库和一致性关联文件，不删旁文件，不导出整个私有目录，不额外读取 Cookie、账号或搜索库。
 
 `artifacts/` 与 `exports/` 也被忽略，但不接收隐私数据。真实数据不得提交、推送、上传、发布、混入技能包或 CI 附件。只报告必要路径、字段、数量和脱敏摘要。书库整理须按[项目技能](../.codex/skills/organize-ehviewer-v3/organize-ehviewer-skill-mega/SKILL.md)执行，写回前单独确认目标和备份，维护技能只用合成样本。
+
+书库任务使用 `.private/ehviewer-organize/<任务日期时间>/`。工具会额外检查仓库路径的忽略和跟踪状态。索引和候选只留在内存，断点保留最新一份。每批结束清理本批无用中间文件，收尾按[清理流程](../.codex/skills/organize-ehviewer-v3/organize-ehviewer-skill-mega/references/tools.md#5-用完即清)预检并移除本次不再需要的生成物。保留还要交付的成果、续接所需文件、原库和备份。
 
 ## 样本与提交检查
 

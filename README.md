@@ -26,17 +26,17 @@
 
 ## 当前版本
 
-2026-12-14 核对了 [应用配置](app/build.gradle) 和 [数据库版本](app/src/main/java/com/hippo/ehviewer/dao/DaoMaster.java)。
+2026-12-23 核对了 [应用配置](app/build.gradle) 和 [数据库版本](app/src/main/java/com/hippo/ehviewer/dao/DaoMaster.java)。
 
 | 项目 | 源码配置 |
 | --- | --- |
 | 系统要求 | Android 6.0（API 23）及以上 |
 | 本机维护变体 | `appReleaseDebug` |
 | Debug applicationId | `com.ehviewer.manbo.debug` |
-| versionName / Debug versionCode | `175 / 175` |
+| versionName / Debug versionCode | `176 / 176` |
 | 数据库 schema | `17` |
 
-12 月 14 日的列表优化和上游 `2.0.2.11` 整合尚未打包，源码版本号暂时沿用 v175。
+[Debug v176](说明.md#2026-12-23-构建-debug-v176) 包含列表与小屏操作优化，以及上游 `2.0.2.11` 的预览、图片下载、归档和列表恢复修复。
 
 [Debug v175](说明.md#2026-12-05-整合上游-2029-与-debug-v175) 整合了上游 `2.0.2.9` 的阅读器、下载分页、图片读超时和种子文件名修复。[Debug v174](说明.md#2026-12-05-修复追更计数与扫描基线) 修复追更漏计、跨站已读和书签角标。[v174 历史安装包](https://github.com/meidorei/Ehviewer_manbo/releases/download/v174/EhViewer-manbo-v174-debug.apk)
 
