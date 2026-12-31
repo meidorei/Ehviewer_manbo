@@ -14,7 +14,7 @@
 | [资源](../app/src/main/res) · [原生代码](../app/src/main/cpp) | 布局、主题、多语言、图标及 CMake 组件。`MissingTranslation` 已禁用，文案改动需手动核对各语言 |
 | [单元测试](../app/src/test/java) · [解析样本](../app/src/test/resources) · [主机脚本](../tools) | [按改动选择验证](build.md#测试与回放)。样本优先合成 |
 | [旧 DAO 生成器](../daogenerator) | 仍声明 schema 6，运行前会删除 DAO 目录，禁止直接执行 |
-| [商店描述](../fastlane/metadata/android) · [上游资料](../feedauthor/README.md) | 中英文介绍、历史原文和独立的应用更新清单 |
+| [商店描述](../fastlane/metadata/android) · [上游资料](../feedauthor/README.md) | 中英文介绍、历史原文和旧版应用更新清单 |
 | [GitHub Actions](../.github/workflows) · [Azure Pipelines](../azure-pipelines.yml) | 构建和元数据检查。分支条件、签名与本机流程分别核对 |
 
 ## 代码入口
@@ -33,7 +33,7 @@
 | 阅读队列 | [ReadingQueueManager.java](../app/src/main/java/com/hippo/ehviewer/reader/ReadingQueueManager.java) 串行处理进度与清理，[ReadingQueueRepository.java](../app/src/main/java/com/hippo/ehviewer/reader/ReadingQueueRepository.java) 写库，[ReadingQueueScene.java](../app/src/main/java/com/hippo/ehviewer/ui/scene/reading/ReadingQueueScene.java) 展示与管理 |
 | 归档与恢复 | [ArchiverDownloader.kt](../app/src/main/java/com/hippo/ehviewer/download/ArchiverDownloader.kt)、[ArchiverDownloadService.kt](../app/src/main/java/com/hippo/ehviewer/download/ArchiverDownloadService.kt)、[ArchiverDownloadCompleter.kt](../app/src/main/java/com/hippo/ehviewer/download/ArchiverDownloadCompleter.kt)、[RestoreDownloadPreference.kt](../app/src/main/java/com/hippo/ehviewer/preference/RestoreDownloadPreference.kt) |
 | JM 与登录 | [JmClient.java](../app/src/main/java/com/hippo/ehviewer/jm/JmClient.java)、[IdentityCookiePreference.java](../app/src/main/java/com/hippo/ehviewer/preference/IdentityCookiePreference.java)、[IgneousUtils.java](../app/src/main/java/com/hippo/ehviewer/client/IgneousUtils.java) |
-| 应用更新 | [AppUpdater.kt](../app/src/main/java/com/hippo/ehviewer/updater/AppUpdater.kt) 读取清单，[UpdateDialog.kt](../app/src/main/java/com/hippo/ehviewer/ui/dialog/UpdateDialog.kt) 打开发布页。[更新渠道与 CI](build.md#持续集成和应用更新) |
+| 应用更新 | [MainActivity](../app/src/main/java/com/hippo/ehviewer/ui/MainActivity.java) 与 [AboutFragment](../app/src/main/java/com/hippo/ehviewer/ui/fragment/AboutFragment.java) 共享 [AppUpdater](../app/src/main/java/com/hippo/ehviewer/updater/AppUpdater.kt)。[UpdateClient](../app/src/main/java/com/hippo/ehviewer/updater/UpdateClient.java) 独立请求 GitHub，[UpdateRelease](../app/src/main/java/com/hippo/ehviewer/updater/UpdateRelease.java) 筛选版本与附件，[UpdateDialog](../app/src/main/java/com/hippo/ehviewer/ui/dialog/UpdateDialog.kt) 在前台展示进度、处理授权并调用系统安装器。[更新渠道与 CI](build.md#持续集成和应用更新) |
 
 调整网络接口时同步检查编号、分发、参数和解析样本。保留 `METHOD_SCAN_SUBSCRIPTIONS = 29`、`METHOD_GET_EDIT_COMMENT = 30`，运行 [EhClientMethodTest](../app/src/test/java/com/hippo/ehviewer/client/EhClientMethodTest.java)，覆盖 E、EX、登录状态和分页。
 
@@ -185,5 +185,5 @@ IGNEOUS 刷新使用应用共享网络配置，删除旧值后请求新值。空
 下次同步按下列顺序处理。
 
 1. 先确认目标标签和对象，分别比对上次目标到新目标、上次目标到当前分支的差异。早期合并与验证细节见[按日期记录](../说明.md)。
-2. 逐项核对 manbo 包身份、固定签名、更新清单和发布入口、构建配置、数据库迁移、追更与书签、阅读队列、JM、IGNEOUS、旧归档兼容。不要覆盖本地 README、恢复已删除的 `GalleryListTagsSyncTask` 或引入生成器二进制。
+2. 逐项核对 manbo 包身份、固定签名、应用更新与发布入口、构建配置、数据库迁移、追更与书签、阅读队列、JM、IGNEOUS、旧归档兼容。不要覆盖本地 README、恢复已删除的 `GalleryListTagsSyncTask` 或引入生成器二进制。
 3. 按[验证矩阵](build.md#测试与回放)回归请求编号、解析、存量数据和本地功能。记录实际移植范围、保留差异、目标对象和仍未验证的路径。

@@ -16,18 +16,16 @@
 
 package com.hippo.ehviewer.ui.fragment;
 
-import android.app.Activity;
 import android.os.Bundle;
 
 import androidx.annotation.Nullable;
+import androidx.fragment.app.FragmentActivity;
 import androidx.preference.Preference;
 
 import com.hippo.ehviewer.EhApplication;
 import com.hippo.ehviewer.R;
-import com.hippo.ehviewer.updater.AppUpdater;
+import com.hippo.ehviewer.ui.dialog.UpdateDialog;
 import com.hippo.util.AppHelper;
-
-//import com.microsoft.appcenter.distribute.Distribute;
 
 public class AboutFragment extends BasePreferenceFragmentCompat
         implements Preference.OnPreferenceClickListener {
@@ -54,14 +52,12 @@ public class AboutFragment extends BasePreferenceFragmentCompat
     @Override
     public boolean onPreferenceClick(Preference preference) {
         String key = preference.getKey();
-        Activity activity = getActivity();
+        FragmentActivity activity = getActivity();
         if (KEY_AUTHOR.equals(key) && activity != null) {
             AppHelper.sendEmail(activity, EhApplication.getDeveloperEmail(),
                     "About EhViewer", null);
         } else if (KEY_CHECK_FOR_UPDATES.equals(key) && activity != null) {
-//            Settings.setCheckUpdate(false);
-//            Distribute.checkForUpdate();
-            AppUpdater.update(activity, true);
+            UpdateDialog.check(activity, true);
         }
         return true;
     }

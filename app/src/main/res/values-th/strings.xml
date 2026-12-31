@@ -159,6 +159,12 @@
     <string name="new_version">เวอร์ชั่นใหม่</string>
     <string name="update">อัพเดต</string>
     <string name="update_fail">ตรวจสอบการอัพเดตล้มเหลว</string>
+    <string name="app_update_install">ดาวน์โหลดและติดตั้ง</string>
+    <string name="app_update_download_failed">ดาวน์โหลดอัปเดตไม่ได้ โปรดตรวจสอบการเชื่อมต่อและพื้นที่ว่าง</string>
+    <string name="app_update_invalid">ตรวจสอบ APK ไม่ผ่าน จึงหยุดการติดตั้ง</string>
+    <string name="app_update_permission">อนุญาตให้ EhViewer ติดตั้งแอปจากแหล่งนี้ในการตั้งค่าระบบ แล้วกลับมาเพื่ออัปเดตต่อ</string>
+    <string name="app_update_permission_denied">ไม่ได้รับสิทธิ์ติดตั้ง จึงหยุดการอัปเดต</string>
+    <string name="app_update_install_failed">เปิดตัวติดตั้งของระบบหรือการตั้งค่าสิทธิ์ติดตั้งไม่ได้</string>
     <string name="update_to">อัพเดตเป็น</string>
     <string name="update_plain">เวอร์ชั่น: %1$s\nขนาดไฟล์: %2$s\n\n%3$s</string>
     <string name="update_fail_info">คลิกใช่เพื่อไปยังหน้าแรกของ Github</string>

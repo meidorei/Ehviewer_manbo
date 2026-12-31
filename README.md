@@ -33,16 +33,18 @@
 | 系统要求 | Android 6.0（API 23）及以上 |
 | 本机维护变体 | `appReleaseDebug` |
 | Debug applicationId | `com.ehviewer.manbo.debug` |
-| versionName / Debug versionCode | `177 / 177` |
+| versionName / Debug versionCode | `178 / 178` |
 | 数据库 schema | `18` |
 
-[下载 Debug v177 通用 APK](https://github.com/meidorei/Ehviewer_manbo/releases/download/v177/EhViewer-manbo-v177-debug.apk) · [发行说明](https://github.com/meidorei/Ehviewer_manbo/releases/tag/v177) · [签名与文件校验记录](说明.md#2026-12-31-构建-debug-v177)
+[下载 Debug v178 通用 APK](https://github.com/meidorei/Ehviewer_manbo/releases/download/v178/EhViewer-manbo-v178-debug.apk) · [发行说明](https://github.com/meidorei/Ehviewer_manbo/releases/tag/v178) · [签名与文件校验记录](说明.md#2026-12-31-构建-debug-v178)
+
+**v178 新增[应用自动更新](docs/usage.md#更新应用)。** 从 v177 或更早版本升级时，请先手动下载上方 APK 覆盖安装。之后冷启动会检查 [GitHub Releases](https://github.com/meidorei/Ehviewer_manbo/releases)，确认后下载并校验 APK，再交给系统安装。
 
 v177 修复书签跨站漏更和未读误清，减少重复补查，详见[追更与书签扫描](docs/scanning.md)。[Debug v176](说明.md#2026-12-23-构建-debug-v176) 包含列表与小屏操作优化，以及上游 `2.0.2.11` 的预览、图片下载、归档和列表恢复修复。
 
 [Debug v175](说明.md#2026-12-05-整合上游-2029-与-debug-v175) 整合了上游 `2.0.2.9` 的阅读器、下载分页、图片读超时和种子文件名修复。[Debug v174](说明.md#2026-12-05-修复追更计数与扫描基线) 修复追更漏计、跨站已读和书签角标。[v174 历史安装包](https://github.com/meidorei/Ehviewer_manbo/releases/download/v174/EhViewer-manbo-v174-debug.apk)
 
-可下载版本以 [GitHub Releases](https://github.com/meidorei/Ehviewer_manbo/releases) 的实际附件为准。应用内“检查更新”读取独立的更新清单。源码版本、清单和手机上的安装包可能不同，详见[版本核对方法](docs/troubleshooting.md#为什么检查更新和发布页显示的版本不同)。
+[Debug v177 历史安装包](https://github.com/meidorei/Ehviewer_manbo/releases/tag/v177) · [版本核对方法](docs/troubleshooting.md#为什么检查更新和发布页显示的版本不同)
 
 ## 开发与交接
 

@@ -148,6 +148,12 @@
     <string name="update">Mettre à jour</string>
     <string name="update_to">Mettre à jour vers</string>
     <string name="update_fail">Échec de la vérification des mises à jour</string>
+    <string name="app_update_install">Télécharger et installer</string>
+    <string name="app_update_download_failed">Échec du téléchargement. Vérifiez la connexion et l’espace libre.</string>
+    <string name="app_update_invalid">Échec de la vérification de l’APK. Installation annulée.</string>
+    <string name="app_update_permission">Autorisez EhViewer à installer des applications de cette source dans les paramètres système, puis revenez ici pour continuer.</string>
+    <string name="app_update_permission_denied">Autorisation d’installation refusée. Mise à jour annulée.</string>
+    <string name="app_update_install_failed">Impossible d’ouvrir le programme d’installation du système ou ses paramètres.</string>
     <string name="update_plain">Version : %1$s\nTaille : %2$s\n\n%3$s</string>
     <string name="update_fail_info">Cliquez sur Oui pour accéder à la page d\'accueil de Github</string>
     <string name="update_to_date">EhViewer est à jour.</string>

@@ -31,7 +31,7 @@
 ## 版本与历史
 
 - [首页版本表](../README.md#当前版本)记录源码值。[变更与验证记录](../说明.md)按日期保存当时的 APK 摘要、运行结果和限制。[维护交接](handoff.md)汇总尚需核实的事项。
-- [上游资料索引](../feedauthor/README.md)保留历年公告、历史问题、鸣谢和支持资料。其中 [update.json](../feedauthor/update.json) 是应用更新器的数据文件，发布时单独核对。
+- [上游资料索引](../feedauthor/README.md)保留历年公告、历史问题、鸣谢和支持资料。[update.json](../feedauthor/update.json) 供旧版本使用。当前源码使用 [GitHub 正式发布及附件](build.md#持续集成和应用更新)检查应用更新。
 - [旧说明完整归档](archive/说明-2026-09-11.md)保留早期版本记录。[早期补丁说明](../my_changes.txt)指向原始 diff。[历史问题原文](archive/EhviewerIssue-original.md)仅供追溯。
 
 ## 维护约定

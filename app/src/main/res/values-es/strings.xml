@@ -150,6 +150,12 @@
     <string name="new_version">Nueva versión</string>
     <string name="update">Actualizar</string>
     <string name="update_fail">Error al verificar actualizaciones</string>
+    <string name="app_update_install">Descargar e instalar</string>
+    <string name="app_update_download_failed">No se pudo descargar la actualización. Comprueba la conexión y el espacio libre.</string>
+    <string name="app_update_invalid">La verificación del APK falló. Se detuvo la instalación.</string>
+    <string name="app_update_permission">Permite que EhViewer instale aplicaciones de esta fuente en los ajustes del sistema y vuelve para continuar.</string>
+    <string name="app_update_permission_denied">No se concedió permiso para instalar. Se detuvo la actualización.</string>
+    <string name="app_update_install_failed">No se pudo abrir el instalador del sistema o sus ajustes.</string>
     <string name="update_to">Actualizar a</string>
     <string name="no_updates_available">Ya es la última versión</string>
     <string name="update_plain">Versión: %1$s\nTamaño: %2$s\n\n%3$s</string>

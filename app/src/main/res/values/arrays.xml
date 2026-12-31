@@ -410,10 +410,4 @@
         <item>@string/wifi_send_download_location</item>
     </string-array>
 
-    <string-array name="update_metadata">
-        <item>update_json</item>
-        <item>https://raw.githubusercontent.com/meidorei/Ehviewer_manbo/refs/heads/main/feedauthor/update.json</item>
-    </string-array>
-
-
 </resources>

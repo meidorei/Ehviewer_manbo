@@ -8,6 +8,9 @@ cmake_minimum_required(VERSION 3.18.1)
 #project(root)
 project("ehviewer")
 
+# Keep __FILE__ diagnostics in the APK relative, including those from static JNI libraries.
+add_compile_options("$<$<COMPILE_LANGUAGE:C,CXX>:-fmacro-prefix-map=${CMAKE_CURRENT_SOURCE_DIR}=.>")
+
 add_subdirectory(jni)
 
 

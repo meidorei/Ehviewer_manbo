@@ -74,6 +74,7 @@ import com.hippo.ehviewer.client.EhUrl;
 import com.hippo.ehviewer.client.EhUrlOpener;
 import com.hippo.ehviewer.client.EhUtils;
 import com.hippo.ehviewer.client.data.ListUrlBuilder;
+import com.hippo.ehviewer.ui.dialog.UpdateDialog;
 import com.hippo.ehviewer.ui.main.UserImageChange;
 import com.hippo.ehviewer.ui.scene.AnalyticsScene;
 import com.hippo.ehviewer.ui.scene.BaseScene;
@@ -637,6 +638,20 @@ public final class MainActivity extends StageActivity
         super.onTransactScene();
 
         checkClipboardUrl();
+        getWindow().getDecorView().post(this::checkForAppUpdate);
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) checkForAppUpdate();
+    }
+
+    private void checkForAppUpdate() {
+        // Wait for the initial transaction, unlock, onboarding and any system permission screens.
+        if (hasWindowFocus() && !isFinishing() && !isDestroyed() && !isSolid()) {
+            UpdateDialog.check(this, false);
+        }
     }
 
     private void checkClipboardUrl() {

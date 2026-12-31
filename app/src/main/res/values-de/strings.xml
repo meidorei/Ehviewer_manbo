@@ -125,6 +125,12 @@
     <string name="new_version">Neue Version</string>
     <string name="update">Update</string>
     <string name="update_fail">Update-Prüfung fehlgeschlagen</string>
+    <string name="app_update_install">Laden und installieren</string>
+    <string name="app_update_download_failed">Download fehlgeschlagen. Prüfe die Verbindung und den freien Speicher.</string>
+    <string name="app_update_invalid">Die APK konnte nicht verifiziert werden. Installation abgebrochen.</string>
+    <string name="app_update_permission">Erlaube EhViewer in den Systemeinstellungen, Apps aus dieser Quelle zu installieren. Kehre dann hierher zurück.</string>
+    <string name="app_update_permission_denied">Keine Installationsberechtigung. Update abgebrochen.</string>
+    <string name="app_update_install_failed">Das Installationsprogramm oder die Systemeinstellungen konnten nicht geöffnet werden.</string>
     <string name="update_to">Aktualisieren auf</string>
     <string name="update_plain">Version: %1$s\nGröße: %2$s\n\n%3$s</string>
     <string name="update_fail_info">Auf Ja klicken, um zur Github-Startseite zu springen</string>

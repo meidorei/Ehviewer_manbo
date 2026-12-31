@@ -1,250 +1,171 @@
 package com.hippo.ehviewer.updater
 
-import android.app.Activity
 import android.content.Context
-import android.util.Log
-import android.widget.Toast
-import androidx.core.content.ContextCompat
-import com.alibaba.fastjson.JSON
-import com.alibaba.fastjson.JSONException
-import com.alibaba.fastjson.JSONObject
-import com.hippo.ehviewer.Analytics
-import com.hippo.ehviewer.AppConfig
+import android.content.pm.PackageInfo
+import android.content.pm.PackageManager
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.Parcelable
+import androidx.core.content.pm.PackageInfoCompat
+import androidx.lifecycle.LiveData
+import androidx.lifecycle.MutableLiveData
 import com.hippo.ehviewer.BuildConfig
-import com.hippo.ehviewer.EhApplication
 import com.hippo.ehviewer.R
-import com.hippo.ehviewer.Settings
-import com.hippo.ehviewer.ui.dialog.UpdateDialog
-import com.hippo.lib.yorozuya.FileUtils
-import com.hippo.lib.yorozuya.IOUtils
-import com.hippo.util.AppHelper.Companion.compareVersion
-import com.hippo.util.ExceptionUtils
 import com.hippo.util.IoThreadPoolExecutor
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import okio.BufferedSource
-import okio.buffer
-import okio.source
+import kotlinx.parcelize.Parcelize
+import okhttp3.Call
 import java.io.File
-import java.io.FileOutputStream
 import java.io.IOException
-import java.util.Date
-import java.util.concurrent.locks.Lock
-import java.util.concurrent.locks.ReentrantLock
-import kotlin.concurrent.Volatile
 
-class AppUpdater(private val name: String, source: BufferedSource) {
-    private val updateData: JSONObject
+/** One job shared by the launch and settings screens. Only the foreground host presents its result. */
+internal object AppUpdater {
+    sealed interface State
+    object Idle : State
+    object Checking : State
+    object Current : State
+    class Offer(val release: UpdateRelease) : State
+    class Downloading(val percent: Int) : State
+    class Ready(val apk: Apk) : State
+    class Failed(val message: Int) : State
 
-
-    init {
-        val jsonObject: JSONObject = try {
-            JSONObject.parseObject(source.readUtf8())
-        } catch (e: JSONException) {
-            JSONObject()
-        }
-        updateData = jsonObject
+    @Parcelize
+    data class Apk(val version: Int, val size: Long, val sha256: String) : Parcelable {
+        fun file(context: Context) = File(directory(context), "update-$version.apk")
     }
 
-    companion object {
-        private const val TAG = "AppUpdater"
+    private val main = Handler(Looper.getMainLooper())
+    private val status = MutableLiveData<State>(Idle)
+    val state: LiveData<State> = status
+    private var checkedOnLaunch = false
+    private var manual = false
+    private var activeDownload: Call? = null
 
-        const val VERSION: String = "version"
-        const val VERSION_CODE: String = "versionCode"
-        const val FILE_DOWNLOAD_URL: String = "fileDownloadUrl"
-        const val MUST_UPDATE: String = "mustUpdate"
-        const val UPDATE_CONTENT: String = "updateContent"
-        const val TITLE: String = "title"
-        const val CONTENT: String = "content"
+    private fun directory(context: Context) = File(context.cacheDir, "EhViewer/cache/updates")
 
-        @Volatile
-        private var instance: AppUpdater? = null
-
-        // TODO more lock for different language
-        private val lock: Lock = ReentrantLock()
-
-        fun getInstance(context: Context): AppUpdater? {
-            if (isPossible(context)) {
-                return instance
-            } else {
-                instance = null
-                return null
-            }
+    fun check(context: Context, userRequested: Boolean) {
+        if (!userRequested && checkedOnLaunch) return
+        checkedOnLaunch = true
+        if (status.value === Checking) {
+            if (userRequested) manual = true
+            return
         }
-
-        fun isPossible(context: Context): Boolean {
-            return getMetadata(context) != null
-        }
-
-        private fun getMetadata(context: Context): Array<String>? {
-            val metadata = context.resources.getStringArray(R.array.update_metadata)
-            return if (metadata.size == 2) {
-                metadata
-            } else {
-                null
-            }
-        }
-
-        @JvmStatic
-        fun update(activity: Activity, manualChecking: Boolean) {
-            val urls = getMetadata(activity)
-            if (urls == null || urls.size != 2) {
-                // Clear tags if it's not possible
-                instance = null
-                return
-            }
-
-
-            if (!Settings.getIsUpdateTime() && !manualChecking) {
-                return
-            }
-            val dataName = urls[0]
-            val dataUrl = urls[1]
-            // Clear tags if name if different
-            val tmp = instance
-            if (tmp != null && tmp.name != dataName) {
-                instance = null
-            }
-
-            IoThreadPoolExecutor.instance.execute {
-                if (!lock.tryLock()) {
-                    return@execute
+        if (status.value !== Idle) return
+        manual = userRequested
+        status.value = Checking
+        val app = context.applicationContext
+        IoThreadPoolExecutor.instance.execute {
+            val result = try {
+                val installed = app.packageManager.getPackageInfo(app.packageName, 0)
+                val code = PackageInfoCompat.getLongVersionCode(installed)
+                // Leave uninstalled packages available for a verified retry.
+                directory(app).listFiles()?.forEach { file ->
+                    if (file.name.startsWith("update-")) {
+                        val version = file.name.removePrefix("update-").removeSuffix(".apk").toLongOrNull()
+                        if (file.name.endsWith(".part") || (version != null && version <= code)) file.delete()
+                    }
                 }
-                try {
-                    val dir = AppConfig.getFilesDir("update-json") ?: return@execute
+                UpdateClient.check(code, BuildConfig.BUILD_TYPE)?.let(::Offer) ?: Current
+            } catch (_: Exception) {
+                Failed(R.string.update_fail)
+            }
+            main.post { status.value = if (manual || result is Offer) result else Idle }
+        }
+    }
 
-                    val dataFile = File(dir, dataName)
-                    // Read current AppUpdater
-                    if (instance == null && dataFile.exists()) {
-                        try {
-                            dataFile.source().buffer().use { source ->
-                                instance = AppUpdater(dataName, source)
-                            }
-                        } catch (e: IOException) {
-                            FileUtils.delete(dataFile)
-                        }
+    fun download(context: Context, release: UpdateRelease) {
+        if ((status.value as? Offer)?.release !== release) return
+        val app = context.applicationContext
+        val apk = Apk(release.version, release.size, release.sha256)
+        val call = UpdateClient.newDownload(release)
+        activeDownload = call
+        status.value = Downloading(0)
+        IoThreadPoolExecutor.instance.execute {
+            val result = try {
+                val dir = directory(app)
+                if (!dir.isDirectory && !dir.mkdirs()) throw IOException("Cannot create update cache")
+                val file = apk.file(app)
+                if (!file.exists() || !isCached(file, apk)) {
+                    UpdateClient.download(call, file, release) { percent ->
+                        main.post { if (activeDownload === call) status.value = Downloading(percent) }
                     }
-
-                    val client =
-                        EhApplication.getOkHttpClient(EhApplication.getInstance())
-
-                    // Save new json data
-                    val tempDataFile = File(dir, "$dataName.tmp")
-                    if (!save(client, dataUrl, tempDataFile)) {
-                        if (manualChecking) {
-                            UpdateDialog(activity).showCheckFailDialog()
-                        }
-                        FileUtils.delete(tempDataFile)
-                        return@execute
-                    }
-
-                    val needUpdate: Boolean
-                    // 使用FastJSON的parseObject方法解析JSON内容
-                    val tempUpdateData =
-                        JSON.parseObject(FileUtils.read(tempDataFile))
-
-                    // Check new data
-                    needUpdate = if (instance != null) {
-                        checkData(
-                            instance!!.updateData,
-                            tempUpdateData,
-                            manualChecking
-                        )
-                    } else {
-                        checkData(null, tempUpdateData, manualChecking)
-                    }
-
-                    if (!needUpdate) {
-                        FileUtils.delete(tempDataFile)
-                        if (manualChecking) {
-                            ContextCompat.getMainExecutor(activity).execute {
-                                Toast.makeText(activity, R.string.update_to_date, Toast.LENGTH_LONG)
-                                    .show()
-                            }
-                        }
-                        return@execute
-                    }
-
-                    // Replace current  current data with  new data
-                    FileUtils.delete(dataFile)
-                    tempDataFile.renameTo(dataFile)
-
-                    // Read new AppUpdater
-                    try {
-                        dataFile.source().buffer().use { source ->
-                            instance = AppUpdater(dataName, source)
-                        }
-                    } catch (e: IOException) {
-                        // Ignore
-                    }
-                    UpdateDialog(activity).showUpdateDialog(tempUpdateData)
-                    Settings.putUpdateTime(Date().time)
-                } finally {
-                    lock.unlock()
+                }
+                verifyPackage(app, apk)
+                Ready(apk)
+            } catch (_: UpdateClient.InvalidApk) {
+                apk.file(app).delete()
+                Failed(R.string.app_update_invalid)
+            } catch (_: Exception) {
+                Failed(R.string.app_update_download_failed)
+            }
+            main.post {
+                if (activeDownload === call) {
+                    activeDownload = null
+                    status.value = result
                 }
             }
         }
+    }
 
-        private fun checkData(
-            updateData: JSONObject?,
-            tempUpdateData: JSONObject,
-            manualChecking: Boolean
-        ): Boolean {
-            try {
-                val currentVersion = BuildConfig.VERSION_NAME
-                val currentVersionCode = BuildConfig.VERSION_CODE
-                var updateResult: Int
-                if (updateData != null) {
-                    val version1 = updateData.getString(VERSION) ?: "0.0.0"
-                    val version2 = tempUpdateData.getString(VERSION) ?: "0.0.0"
-                    updateResult = compareVersion(version1, version2)
-                    if (updateResult < 0) {
-                        return true
-                    } else if (updateResult == 0) {
-                        if (updateData.getInteger(VERSION_CODE) < tempUpdateData.getInteger(
-                                VERSION_CODE
-                            )
-                        ) {
-                            return true
-                        }
-                    }
-                    if (!manualChecking) {
-                        return false
-                    }
-                }
-                updateResult = compareVersion(currentVersion, tempUpdateData.getString(VERSION))
-                return if (updateResult < 0) {
-                    true
-                } else currentVersionCode < tempUpdateData.getInteger(VERSION_CODE)
-            } catch (e: JSONException) {
-                Log.e(TAG, e.message, e)
-                Analytics.recordException(e)
-                return false
+    private fun isCached(file: File, apk: Apk): Boolean = try {
+        UpdateClient.verifyCached(file, apk.size, apk.sha256)
+        true
+    } catch (_: IOException) {
+        false
+    }
+
+    // Android may recreate the process while the user is granting the installation permission.
+    fun resumeInstall(context: Context, apk: Apk) {
+        val app = context.applicationContext
+        checkedOnLaunch = true
+        status.value = Checking
+        IoThreadPoolExecutor.instance.execute {
+            val result = try {
+                UpdateClient.verifyCached(apk.file(app), apk.size, apk.sha256)
+                verifyPackage(app, apk)
+                Ready(apk)
+            } catch (_: Exception) {
+                Failed(R.string.app_update_invalid)
             }
+            main.post { status.value = result }
         }
+    }
 
-        private fun save(client: OkHttpClient, url: String, file: File): Boolean {
-            val request = Request.Builder().url(url).build()
-            val call = client.newCall(request)
-            try {
-                call.execute().use { response ->
-                    if (!response.isSuccessful) {
-                        return false
-                    }
-                    val body = response.body() ?: return false
-
-                    body.byteStream().use { `is` ->
-                        FileOutputStream(file).use { os ->
-                            IOUtils.copy(`is`, os)
-                        }
-                    }
-                    return true
-                }
-            } catch (t: Throwable) {
-                ExceptionUtils.throwIfFatal(t)
-                Analytics.recordException(t)
-                return false
-            }
+    @Suppress("DEPRECATION")
+    private fun verifyPackage(context: Context, apk: Apk) {
+        val pm = context.packageManager
+        val flags = if (Build.VERSION.SDK_INT >= 28) {
+            PackageManager.GET_SIGNING_CERTIFICATES
+        } else {
+            PackageManager.GET_SIGNATURES
         }
+        val current = pm.getPackageInfo(context.packageName, flags)
+        val candidate = pm.getPackageArchiveInfo(apk.file(context).absolutePath, flags)
+            ?: throw UpdateClient.InvalidApk()
+        if (!UpdateRelease.matchesApk(
+                current.packageName, PackageInfoCompat.getLongVersionCode(current), signers(current),
+                candidate.packageName, PackageInfoCompat.getLongVersionCode(candidate), signers(candidate),
+                apk.version
+            )) throw UpdateClient.InvalidApk()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun signers(info: PackageInfo): Set<String> {
+        val signatures = if (Build.VERSION.SDK_INT >= 28) {
+            info.signingInfo?.apkContentsSigners
+        } else {
+            info.signatures
+        }
+        return signatures.orEmpty().map { it.toCharsString() }.toSet()
+    }
+
+    fun installFailed() {
+        status.value = Failed(R.string.app_update_install_failed)
+    }
+
+    fun dismiss() {
+        activeDownload?.cancel()
+        activeDownload = null
+        status.value = Idle
     }
 }

@@ -1,13 +1,13 @@
 {
-  "version": "151",
-  "versionCode": 151,
+  "version": "178",
+  "versionCode": 178,
   "mustUpdate": false,
   "updateContent": {
-    "fileDownloadUrl": "",
-    "title": "新版发布 151",
+    "fileDownloadUrl": "https://github.com/meidorei/Ehviewer_manbo/releases/download/v178/EhViewer-manbo-v178-debug.apk",
+    "title": "EhViewer manbo v178（Debug）",
     "content": [
-      "同步上游 2.0.2.4：评论编辑、封面查看、归档下载暂停继续及异常修复",
-      "保留本地追更、书签、阅读队列、JM、包名和固定 Debug 签名"
+      "点击“更新”打开 GitHub 发布页，下载 EhViewer-manbo-v178-debug.apk 覆盖安装。",
+      "从 v178 起，应用会在冷启动时检查新版本，确认后下载、校验并调用系统安装器。"
     ]
   }
 }

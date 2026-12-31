@@ -18,11 +18,11 @@
 | ABI | armeabi-v7a、arm64-v8a、x86、x86_64 |
 | namespace | `com.hippo.ehviewer` |
 | Debug applicationId | `com.ehviewer.manbo.debug` |
-| versionName / Debug versionCode | 177 / 177 |
+| versionName / Debug versionCode | 178 / 178 |
 | Release applicationId / versionCode | `com.ehviewer.manbo` / 112（仅配置参考） |
 | GreenDAO schema | 18 |
 
-2026-12-31 Debug 版本升至 177，数据库升级至 schema 18。见 [v177 构建记录](../说明.md#2026-12-31-构建-debug-v177)。历史版本在[变更记录](../说明.md)中按日期查找。编译输出会被后续构建覆盖，交付前重新核验实际文件。
+2026-12-31 Debug 版本升至 178，加入应用自动更新，沿用 v177 的数据库 schema 18。见 [v178 构建记录](../说明.md#2026-12-31-构建-debug-v178)。历史版本在[变更记录](../说明.md)中按日期查找。编译输出会被后续构建覆盖，交付前重新核验实际文件。
 
 Google Services 和 Crashlytics 插件仅在 `app/google-services.json` 存在时启用。Firebase 依赖仍在构建文件中声明，不能仅凭缺少配置文件判断分析功能是否禁用。
 
@@ -122,6 +122,7 @@ if ($LASTEXITCODE -ne 0) { throw '编译失败' }
 | 下载与阅读 | `ImageDownloadTimeoutTest`、`DownloadPaginationPolicyTest`、`MyPageChangeListenerTest`、`DownloadReadingQueueTest`、`DownloadTorrentFileNameTest` | 首次翻页、搜索换适配器、断流、删除候选和长文件名 |
 | 归档与恢复 | `ArchiverTaskFilePolicyTest`、`ArchiveImportExecutorTest`、`ArchivePageInstallerTest`、`DownloadRestorePolicyTest` | 暂停继续、重启、同名文件、导入失败、旧无 URL 任务 |
 | UI 和资源 | 编译 Debug，核对默认资源与涉及的语言 | 真机主题、手势、长文本、旋转或恢复另报，编译不能代替交互验收 |
+| 应用更新 | `UpdateReleaseTest`、`UpdateClientTest` | 正式版筛选、版本号、下载重定向、取消、截断、摘要、包名和签名。另验收权限返回和系统安装器 |
 
 ### 运行单测并核对当次 XML
 
@@ -204,8 +205,10 @@ Get-FileHash -LiteralPath $apkPath -Algorithm SHA256
 
 - [GitHub 构建](../.github/workflows/build.yml) 和 [Fastlane 校验](../.github/workflows/fastlane.yml) 的 push、pull_request 分支条件均为 `BiLi_PC_Gamer`，另有手动触发入口。只向 `main` 提交不能据此认定已运行这两项检查。
 - GitHub 构建使用 `./gradlew app:assembleDebug`。[Azure 配置](../azure-pipelines.yml) 的触发分支也是 `BiLi_PC_Gamer`，使用 `gradlew` 执行 `assembleDebug`，签名输入写作 `build/Ehviewer.apk`。运行前先核实 Wrapper 来源、实际产物路径和签名配置。CI 产物需要独立验签。
-- [arrays.xml](../app/src/main/res/values/arrays.xml) 的 `update_metadata` 指向 `main` 分支的 [feedauthor/update.json](../feedauthor/update.json)。[AppUpdater.kt](../app/src/main/java/com/hippo/ehviewer/updater/AppUpdater.kt) 读取远端 JSON，结合缓存和应用版本判断提示。[设置页](../app/src/main/res/xml/about_settings.xml)的“最新版本”和[更新对话框](../app/src/main/java/com/hippo/ehviewer/ui/dialog/UpdateDialog.kt)打开 [GitHub Releases](https://github.com/meidorei/Ehviewer_manbo/releases)。
-- 本机组装、修改清单、发布附件和手机安装是独立步骤。获准发布时逐项核对目标标签、APK 摘要与签名、附件地址、清单版本及更新文案。单纯维护文档不会改变线上发布状态。
+- [AppUpdater](../app/src/main/java/com/hippo/ehviewer/updater/AppUpdater.kt) 的冷启动和手动检查共用 [GitHub 最新正式发布接口](https://api.github.com/repos/meidorei/Ehviewer_manbo/releases/latest)。按 [GitHub 接口定义](https://docs.github.com/en/rest/releases/releases#get-the-latest-release)读取正式发布，忽略草稿和预发布。已发布的 v177 仍用 [feedauthor/update.json](../feedauthor/update.json)，当前源码不再读取旧清单或旧检查时间。
+- 获准发布 Debug 时，标签使用 `v<versionCode>`，附件使用 `EhViewer-manbo-v<versionCode>-debug.apk`，如 `v177` 和 `EhViewer-manbo-v177-debug.apk`。将通用 APK 连同发布说明发布为 Latest。核对唯一同名附件的 `state=uploaded`、`browser_download_url`、字节数和 `digest=sha256:…`。接口响应上限为 1 MiB，APK 上限为 256 MiB。标签数字必须与实际 APK 的 versionCode 相等，且高于手机上的 versionCode 才能覆盖升级。
+- [UpdateClient](../app/src/main/java/com/hippo/ehviewer/updater/UpdateClient.java) 使用独立 HTTPS 客户端。确认后下载到应用内部缓存的 `EhViewer/cache/updates/`，先核对大小、SHA-256，再核对包名、版本号和全部当前签名。校验通过后通过 FileProvider 向安装器授予该文件的临时只读权限。从[安装来源设置](https://developer.android.com/reference/android/content/pm/PackageManager#canRequestPackageInstalls())返回时重新核验文件。安装后下次检查清理已升级的缓存包和残留分片。
+- 本机组装、发布附件和手机安装是独立步骤。发布前按[最终核验](#组装与-apk-核验)确认实际 APK，发布后检查最新正式发布接口及附件下载地址。首次使用自动更新需要先手动安装包含这项功能的包。
 
 ## Azure Pipelines 签名凭据
 

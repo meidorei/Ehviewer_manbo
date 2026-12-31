@@ -153,6 +153,12 @@
     <string name="update">更新</string>
     <string name="update_dialog_sponsor">赏饭给作者</string>
     <string name="update_fail">检查更新失败</string>
+    <string name="app_update_install">下载并安装</string>
+    <string name="app_update_download_failed">更新下载失败，请检查网络和可用空间。</string>
+    <string name="app_update_invalid">安装包校验失败，已停止安装。</string>
+    <string name="app_update_permission">请在系统设置中允许 EhViewer 安装未知应用，返回后将继续更新。</string>
+    <string name="app_update_permission_denied">未授予安装权限，已停止更新。</string>
+    <string name="app_update_install_failed">无法打开系统安装器或安装权限设置。</string>
     <string name="update_fail_info">点击 是 跳转至Github主页</string>
     <string name="update_to">更新至</string>
     <string name="update_plain">版本：%1$s\n大小：%2$s\n\n%3$s</string>

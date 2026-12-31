@@ -2,18 +2,22 @@
 
 [文档索引](README.md) · [使用指南](usage.md) · [开发与构建](build.md) · [维护交接](handoff.md)
 
-先在“设置 → 更新与支持 → 版本号”确认已装版本。以下按 2026-12-14 的仓库源码整理，历次测试和手机验收范围见[变更记录](../说明.md)。
+先在“设置 → 更新与支持 → 版本号”确认已装版本。应用更新部分按 2026-12-31 的源码整理，历次测试和手机验收范围见[变更记录](../说明.md)。
 
 ## 为什么检查更新和发布页显示的版本不同
 
 | 在哪里看到 | 代表什么 |
 | --- | --- |
 | “版本号” | 当前手机已安装应用的 versionCode |
-| “检查更新” | [应用更新器](../app/src/main/java/com/hippo/ehviewer/updater/AppUpdater.kt)读取 `main` 分支的远端 JSON，结合缓存和应用版本作判断 |
+| 冷启动和“检查更新” | 支持自动更新的版本读取 [GitHub 最新正式发布](https://api.github.com/repos/meidorei/Ehviewer_manbo/releases/latest)，比较标签数字与已安装 versionCode，并筛选匹配的 APK |
 | “最新版本” | 直接打开 [GitHub Releases](https://github.com/meidorei/Ehviewer_manbo/releases)，可查看发布说明和附件 |
 | [首页版本表](../README.md#当前版本) | 本地源码配置，实际交付还要核对 APK 和元数据 |
 
-本次核对时源码为 Debug v175，仓库内 [update.json](../feedauthor/update.json) 仍为 151。若远端清单也停在旧版本，应用可能提示已是最新。先对照发布页的实际附件，别用这个提示推断发布状态。[v175 还存在两次同版本组装记录](handoff.md#版本和交付状态)，核对具体文件要比对 SHA-256。
+v177 仍手动读取旧清单 [update.json](../feedauthor/update.json)。清单已指向 v178，点击旧版的“更新”后，需要在发布页手动下载一次 `EhViewer-manbo-v178-debug.apk` 并覆盖安装。之后可按[更新应用](usage.md#更新应用)操作。
+
+- 没有弹窗时，先点“检查更新”。冷启动检查失败时不会弹窗。网络不可用、GitHub 接口限流、附件名称或摘要不符合[发布要求](build.md#持续集成和应用更新)时，手动检查会提示失败。同版本重发不会触发升级。
+- 下载失败时检查网络和可用空间。校验失败时核对来源、文件 SHA-256、包名、版本号和签名。不要卸载旧版来绕过签名冲突。
+- Android 8 及以上如未授权，在系统设置中允许 EhViewer 安装未知应用后返回。若系统限制此权限，请联系设备管理员。最终安装需要在系统界面确认。
 
 ## 新加追更为什么是 0？
 

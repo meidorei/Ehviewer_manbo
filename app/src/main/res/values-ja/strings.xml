@@ -142,6 +142,12 @@
     <string name="new_version">新しいバージョン</string>
     <string name="update">更新</string>
     <string name="update_fail">更新の確認に失敗しました</string>
+    <string name="app_update_install">ダウンロードしてインストール</string>
+    <string name="app_update_download_failed">更新をダウンロードできません。通信環境と空き容量を確認してください。</string>
+    <string name="app_update_invalid">APK の検証に失敗したため、インストールを中止しました。</string>
+    <string name="app_update_permission">システム設定で EhViewer に「この提供元のアプリを許可」を設定し、ここに戻って更新を続けてください。</string>
+    <string name="app_update_permission_denied">インストールが許可されなかったため、更新を中止しました。</string>
+    <string name="app_update_install_failed">システムのインストーラーまたは権限設定を開けません。</string>
     <string name="update_to">更新日時</string>
     <string name="no_updates_available">最新のバージョンです</string>
     <string name="update_plain">バージョン: %1$s\nサイズ: %2$s\n\n%3$s</string>

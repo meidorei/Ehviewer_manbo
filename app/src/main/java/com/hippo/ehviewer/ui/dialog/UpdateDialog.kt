@@ -1,315 +1,201 @@
 package com.hippo.ehviewer.ui.dialog
 
-import android.app.Activity
-import android.app.DownloadManager
-import android.content.BroadcastReceiver
-import android.content.Context
-import android.content.DialogInterface
+import android.content.ClipData
 import android.content.Intent
-import android.database.Cursor
-import android.util.Log
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.provider.Settings
+import android.text.format.Formatter
+import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
-import androidx.core.content.ContextCompat
-import androidx.core.net.toUri
-import com.alibaba.fastjson.JSONObject
-import com.hippo.ehviewer.Analytics
+import androidx.fragment.app.Fragment
+import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.Observer
+import com.hippo.app.ProgressDialog
+import com.hippo.content.FileProvider
+import com.hippo.ehviewer.BuildConfig
 import com.hippo.ehviewer.R
-import com.hippo.ehviewer.client.EhRequestBuilder
+import com.hippo.ehviewer.ui.SettingsActivity
 import com.hippo.ehviewer.updater.AppUpdater
-import com.hippo.lib.yorozuya.IOUtils
-import com.hippo.util.ExceptionUtils
-import okhttp3.OkHttpClient
-import java.io.File
-import java.io.FileOutputStream
-import java.net.URISyntaxException
-import java.util.concurrent.locks.Lock
-import java.util.concurrent.locks.ReentrantLock
-import kotlin.properties.Delegates
+import com.hippo.ehviewer.updater.UpdateRelease
 
-
-class UpdateDialog(private val activity: Activity) {
+/** A viewless host so rotation and the permission result use the same flow on both screens. */
+class UpdateDialog : Fragment() {
     companion object {
-        const val GITHUB_RELEASE_URL = "https://github.com/meidorei/Ehviewer_manbo/releases"
-        const val GITHUB_README_URL = GITHUB_RELEASE_URL
-        const val GITHUB_SUPPORT_URL =
+        private const val TAG = "app-update"
+        private const val PENDING_APK = "pending-apk"
+        private const val SUPPORT_URL =
             "https://github.com/xiaojieonly/Ehviewer_CN_SXJ/blob/BiLi_PC_Gamer/feedauthor/support.md"
-        const val INSTALL_PERMISSION_CODE = 1002
 
-        // TODO more lock for different language
-        private val lock: Lock = ReentrantLock()
-    }
-
-    private var myDownloadId by Delegates.notNull<Long>()
-    private var downloadReceiver: DownloadReceiver? = null
-
-    private fun isActivityAlive(): Boolean {
-        return !(activity.isFinishing || activity.isDestroyed)
-    }
-
-    fun showCheckFailDialog() {
-        try {
-            ContextCompat.getMainExecutor(activity).execute {
-                if (!isActivityAlive()) {
-                    return@execute
-                }
-                val alertDialog = AlertDialog.Builder(activity)
-                    .setIcon(R.mipmap.ic_launcher)
-                    .setTitle(R.string.update_fail)
-                    .setMessage(R.string.update_fail_info)
-                    .setPositiveButton(R.string.yes) { dialog, id ->
-                        gotoGithub(dialog, id)
-                    }
-                    .setNegativeButton(R.string.cancel) { dialog, _ ->
-                        dialog.dismiss()
-                    }
-                    .create()
-                if (isActivityAlive()) {
-                    alertDialog.show()
-                }
+        @JvmStatic
+        fun check(activity: FragmentActivity, manual: Boolean) {
+            val manager = activity.supportFragmentManager
+            if (activity.isFinishing || activity.isDestroyed || manager.isStateSaved) return
+            if (manager.findFragmentByTag(TAG) == null) {
+                manager.beginTransaction().add(UpdateDialog(), TAG).commitNow()
             }
-        } catch (e: Exception) {
-            Analytics.recordException(e)
+            AppUpdater.check(activity, manual)
+            if (manual && AppUpdater.state.value === AppUpdater.Checking) {
+                Toast.makeText(activity, R.string.local_update_checking, Toast.LENGTH_SHORT).show()
+            }
         }
     }
 
-    fun showUpdateDialog(tempUpdateData: JSONObject) {
-        try {
-            val version = tempUpdateData.getString(AppUpdater.VERSION)
-            val mustUpdate = tempUpdateData.getBooleanValue(AppUpdater.MUST_UPDATE)
-            val updateContent = tempUpdateData.getJSONObject(AppUpdater.UPDATE_CONTENT)
-            val title = updateContent.getString(AppUpdater.TITLE)
-            val contentObs = updateContent.getJSONArray(AppUpdater.CONTENT).toArray()
-            val contentSts: Array<String?> = arrayOfNulls(contentObs.size)
-
-            for ((index, value) in contentObs.withIndex()) {
-                contentSts[index] = value.toString()
-            }
-
-            val downloadUrl = updateContent.getString(AppUpdater.FILE_DOWNLOAD_URL)
-            ContextCompat.getMainExecutor(activity).execute {
-                if (!isActivityAlive()) {
-                    return@execute
-                }
-                val alertDialog = AlertDialog.Builder(activity).apply {
-                    setIcon(R.mipmap.ic_launcher)
-                    setTitle(title)
-                    setItems(contentSts) { _, _ ->
-                    }
-                    setPositiveButton(R.string.update) { dialog, id ->
-//                        gotoGithub(dialog, id)
-                        downloadApk(dialog, id, downloadUrl, version)
-                    }
-                    setNeutralButton(R.string.update_dialog_sponsor, null)
-                    if (!mustUpdate) {
-                        setNegativeButton(R.string.cancel) { dialog, _ ->
-                            dialog.dismiss()
-                        }
-                    } else {
-                        setCancelable(false)
-                    }
-                }.create()
-                if (isActivityAlive()) {
-                    alertDialog.setOnShowListener {
-                        alertDialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
-                            val intent = Intent(Intent.ACTION_VIEW, GITHUB_SUPPORT_URL.toUri())
-                            activity.startActivity(intent)
-                        }
-                    }
-                    alertDialog.show()
-                }
-            }
-        } catch (e: Exception) {
-            Analytics.recordException(e)
+    private var dialog: AlertDialog? = null
+    private var pending: AppUpdater.Apk? = null
+    private val observer = Observer<AppUpdater.State> { render(it) }
+    private val permission = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        val apk = pending ?: return@registerForActivityResult
+        pending = null
+        if (canInstall()) {
+            AppUpdater.resumeInstall(requireContext(), apk)
+        } else {
+            toast(R.string.app_update_permission_denied)
         }
     }
 
-    private fun downloadApk(
-        dialog: DialogInterface?,
-        id: Int,
-        downloadUrl: String,
-        version: String
-    ) {
-        val uri = GITHUB_README_URL.toUri()
-        val intent = Intent(Intent.ACTION_VIEW, uri)
-        activity.startActivity(intent)
+    @Suppress("DEPRECATION")
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        pending = savedInstanceState?.getParcelable(PENDING_APK)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putParcelable(PENDING_APK, pending)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        AppUpdater.state.observe(this, observer)
+    }
+
+    override fun onPause() {
+        AppUpdater.state.removeObserver(observer)
+        closeDialog()
+        super.onPause()
+    }
+
+    private fun closeDialog() {
         dialog?.dismiss()
-//        val title = "Ehviewer$version.apk"
-//        val request = DownloadManager.Request(downloadUrl.toUri())
-//        request.setAllowedNetworkTypes(DownloadManager.Request.NETWORK_MOBILE or DownloadManager.Request.NETWORK_WIFI)
-//        request.setAllowedOverRoaming(true)
-//        request.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE)
-//        request.setTitle(title)
-//        request.setDescription(activity.getString(R.string.download_archive_started))
-//        request.setVisibleInDownloadsUi(true)
-//        request.setDestinationInExternalPublicDir(
-//            Environment.DIRECTORY_DOWNLOADS,
-//            EhConfig.UPDATE_PATH + title + ".apk"
-//        )
-//        request.allowScanningByMediaScanner()
-//
-//        val downloadManager = activity.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-//        myDownloadId = downloadManager.enqueue(request)
-//        downloadReceiver = DownloadReceiver(this, myDownloadId)
-//        ContextCompat.registerReceiver(
-//            activity,
-//            downloadReceiver,
-//            IntentFilter(DownloadManager.ACTION_VIEW_DOWNLOADS),
-//            ContextCompat.RECEIVER_EXPORTED
-//        )
-//        IoThreadPoolExecutor.getInstance().execute{
-//           try {
-//               lock.tryLock()
-//               val file =File(Environment.DIRECTORY_DOWNLOADS+"/"+EhConfig.UPDATE_PATH + title + ".apk")
-//               if (save(EhApplication.getOkHttpClient(activity),downloadUrl,file)){
-//                   installApp(file)
-//               }else{
-//                   showCheckFailDialog()
-//               }
-//           }catch (e:Exception){
-//               lock.unlock()
-//           }
-//        }
+        dialog = null
     }
 
-    private fun gotoGithub(dialog: DialogInterface, id: Int) {
-        val uri = GITHUB_RELEASE_URL.toUri()
-        val intent = Intent(Intent.ACTION_VIEW, uri)
-        activity.startActivity(intent)
-        dialog.dismiss()
+    private fun render(state: AppUpdater.State) {
+        val host = activity ?: return
+        if (!isResumed || host.isFinishing || host.isDestroyed) return
+        if (state !is AppUpdater.Downloading) closeDialog()
+        when (state) {
+            AppUpdater.Idle, AppUpdater.Checking -> Unit
+            AppUpdater.Current -> {
+                AppUpdater.dismiss()
+                toast(R.string.update_to_date)
+            }
+            is AppUpdater.Offer -> {
+                val release = state.release
+                val notes = release.notes.replace("**", "").replace("## ", "").replace("`", "")
+                val message = getString(R.string.update_plain, "v${release.version}",
+                    Formatter.formatFileSize(host, release.size), notes).trimEnd()
+                val prompt = builder().setTitle("EhViewer manbo · ${getString(R.string.new_version)}")
+                    .setMessage(message)
+                    .setPositiveButton(R.string.app_update_install) { _, _ ->
+                        closeDialog()
+                        AppUpdater.download(host, release)
+                    }
+                if (host is SettingsActivity) {
+                    prompt.setNeutralButton(R.string.update_dialog_sponsor) { _, _ -> openPage(SUPPORT_URL) }
+                }
+                dialog = prompt.show()
+            }
+            is AppUpdater.Ready -> install(state.apk)
+            is AppUpdater.Failed -> showFailure(state.message)
+            is AppUpdater.Downloading -> {
+                val progress = dialog as? ProgressDialog ?: ProgressDialog(host).apply {
+                    setTitle(R.string.download_state_downloading)
+                    setProgressStyle(ProgressDialog.STYLE_HORIZONTAL)
+                    setMax(100)
+                    setProgressNumberFormat(null)
+                    setButton(AlertDialog.BUTTON_NEGATIVE, getString(R.string.cancel)) { _, _ ->
+                        AppUpdater.dismiss()
+                    }
+                    setOnCancelListener { AppUpdater.dismiss() }
+                    show()
+                    dialog = this
+                }
+                progress.setProgress(state.percent)
+            }
+        }
     }
 
-    private fun onDownloadFailed(c: Cursor) {
-        showCheckFailDialog()
+    private fun builder() = AlertDialog.Builder(requireContext())
+        .setNegativeButton(R.string.cancel) { _, _ -> AppUpdater.dismiss() }
+        .setOnCancelListener { AppUpdater.dismiss() }
+
+    private fun canInstall() = try {
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
+            requireContext().packageManager.canRequestPackageInstalls()
+    } catch (_: SecurityException) {
+        false
     }
 
-//    private fun installApp(apkFile: File) {
-//        if (ContextCompat.checkSelfPermission(
-//                activity,
-//                Manifest.permission.INSTALL_PACKAGES
-//            ) != PackageManager.PERMISSION_GRANTED
-//        ) {
-//            ActivityCompat.requestPermissions(
-//                activity,
-//                arrayOf(Manifest.permission.INSTALL_PACKAGES),
-//                INSTALL_PERMISSION_CODE
-//            )
-//            return
-//        }
-//
-//        if (apkFile.exists()) {
-//            val intent = Intent(Intent.ACTION_VIEW)
-//            intent.setDataAndType(
-//                Uri.fromFile(apkFile),
-//                "application/vnd.android.package-archive"
-//            )
-//            intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-//            activity.startActivity(intent)
-//        }
-//    }
-
-//    private fun installApp(c: Cursor) {
-//        val path: String =
-//            c.getString(c.getColumnIndexOrThrow(DownloadManager.COLUMN_LOCAL_URI))
-//        val apkFile = File(path)
-//
-//        if (ContextCompat.checkSelfPermission(
-//                activity,
-//                Manifest.permission.INSTALL_PACKAGES
-//            ) != PackageManager.PERMISSION_GRANTED
-//        ) {
-//            ActivityCompat.requestPermissions(
-//                activity,
-//                arrayOf(Manifest.permission.INSTALL_PACKAGES),
-//                INSTALL_PERMISSION_CODE
-//            )
-//            return
-//        }
-//
-//        if (apkFile.exists()) {
-//            val intent = Intent(Intent.ACTION_VIEW)
-//            intent.setDataAndType(
-//                Uri.fromFile(apkFile),
-//                "application/vnd.android.package-archive"
-//            )
-//            intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-//            activity.startActivity(intent)
-//        }
-//    }
-
-    private fun save(client: OkHttpClient, url: String, file: File): Boolean {
-//        val request = Request.Builder().url(url).build()
-        val request = EhRequestBuilder(url, null, null).get().build()
-        val call = client.newCall(request)
+    private fun install(apk: AppUpdater.Apk) {
+        val host = requireActivity()
+        if (!canInstall()) {
+            dialog = builder()
+                .setMessage(R.string.app_update_permission)
+                .setPositiveButton(R.string.settings) { _, _ ->
+                    pending = apk
+                    AppUpdater.dismiss()
+                    try {
+                        permission.launch(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                            Uri.parse("package:${host.packageName}")))
+                    } catch (_: RuntimeException) {
+                        pending = null
+                        AppUpdater.installFailed()
+                    }
+                }.show()
+            return
+        }
         try {
-            call.execute().use { response ->
-                if (!response.isSuccessful) {
-                    return false
-                }
-                val body = response.body() ?: return false
-
-                body.byteStream().use { `is` ->
-                    FileOutputStream(file).use { os ->
-                        IOUtils.copy(`is`, os)
-                    }
-                }
-                return true
+            val file = apk.file(host)
+            if (!file.isFile) {
+                AppUpdater.installFailed()
+                return
             }
-        } catch (t: Throwable) {
-            ExceptionUtils.throwIfFatal(t)
-            Analytics.recordException(t)
-            return false
+            val uri = FileProvider.getUriForFile(host, BuildConfig.FILE_PROVIDER_AUTHORITY, file)
+            startActivity(Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "application/vnd.android.package-archive")
+                clipData = ClipData.newRawUri(null, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            })
+            AppUpdater.dismiss()
+        } catch (_: RuntimeException) {
+            AppUpdater.installFailed()
         }
     }
 
-    private class DownloadReceiver(
-        private val updateDialog: UpdateDialog,
-        private val myDownloadId: Long
-    ) : BroadcastReceiver() {
-        override fun onReceive(context: Context, intent: Intent) {
-            val action = intent.action
-            if (DownloadManager.ACTION_DOWNLOAD_COMPLETE == action) {
-                val downloadId = intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, 0)
-                if (myDownloadId != downloadId) {
-                    return
-                }
-                val downloadManager =
-                    context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-                //检查下载状态
-                checkDownloadStatus(downloadId, downloadManager)
+    private fun showFailure(message: Int) {
+        dialog = builder().setMessage(message)
+            .setPositiveButton(R.string.try_again) { _, _ ->
+                AppUpdater.dismiss()
+                check(requireActivity(), true)
             }
-        }
+            .setNeutralButton(R.string.settings_about_latest_release) { _, _ ->
+                AppUpdater.dismiss()
+                openPage(UpdateRelease.RELEASES)
+            }.show()
+    }
 
-        fun checkDownloadStatus(downloadId: Long, downloadManager: DownloadManager) {
-            val query = DownloadManager.Query()
-            query.setFilterById(downloadId) //筛选下载任务，传入任务ID，可变参数
-            try {
-                downloadManager.query(query).use { c ->
-                    if (c.moveToFirst()) {
-                        val status =
-                            c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
-                        when (status) {
-                            DownloadManager.STATUS_PAUSED -> Log.i(TAG, ">>>下载暂停")
-                            DownloadManager.STATUS_PENDING -> Log.i(TAG, ">>>下载延迟")
-                            DownloadManager.STATUS_SUCCESSFUL -> {
-                                Log.i(TAG, ">>>下载完成")
-//                                updateDialog.installApp(c)
-                            }
-
-                            DownloadManager.STATUS_FAILED -> updateDialog.onDownloadFailed(c)
-                            DownloadManager.STATUS_RUNNING -> Log.i(TAG, ">>>正在下载") // 此处无法监听到
-                            else -> Log.i(TAG, ">>>正在下载")
-                        }
-                    }
-                }
-            } catch (e: IllegalArgumentException) {
-                Log.e(TAG, e.message, e)
-            } catch (e: URISyntaxException) {
-                Log.e(TAG, e.message, e)
-            }
-        }
-
-        companion object {
-            private const val TAG = "AppUpdateDownloadReceiver"
+    private fun openPage(url: String) {
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        } catch (_: RuntimeException) {
+            AppUpdater.dismiss()
+            toast(R.string.error_cannot_parse_the_url)
         }
     }
+
+    private fun toast(message: Int) = Toast.makeText(requireContext(), message, Toast.LENGTH_LONG).show()
 }
