@@ -920,4 +920,13 @@
     <string name="spen_next_page">Page suivante</string>
     <string name="category_all">Tout</string>
 
+    <string name="download_selection_changed">La liste des téléchargements a changé. Sélectionnez à nouveau les éléments.</string>
+    <string name="local_unfollow">Ne plus suivre</string>
+    <string name="local_follow_keep">Continuer à suivre</string>
+    <string name="local_unfollow_confirm">Si vous ne suivez plus « %1$s », le statut lu ou non lu des éléments, la progression de l’analyse et le repère de lecture de ce tag seront effacés. Les autres suivis et les favoris seront conservés.</string>
+    <string name="limit_reset_title">Réinitialiser le quota</string>
+    <string name="limit_reset_confirm">Dépenser %1$d GP pour réinitialiser le quota d’images ?</string>
+    <string name="limit_reset_unknown">Coût inconnu. Actualisez les données.</string>
+    <string name="reset_cost">Réinitialiser pour %1$d GP</string>
+    <string name="limit_unneed_reset">Aucune réinitialisation nécessaire</string>
 </resources>

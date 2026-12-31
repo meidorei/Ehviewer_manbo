@@ -54,6 +54,10 @@ class DownloadChoiceListener(private val mHost: Host) : CustomChoiceListener {
 
     override fun onOutOfCustomChoice(view: EasyRecyclerView?) {
         val recyclerView = mHost.recyclerView
+        // A removed or reordered row can leave the old ID in EasyRecyclerView's selection.
+        if (recyclerView != null && recyclerView.checkedItemIds.isNotEmpty()) {
+            recyclerView.choiceMode = EasyRecyclerView.CHOICE_MODE_MULTIPLE_CUSTOM
+        }
         recyclerView?.setOnItemLongClickListener(mHost.itemLongClickListener)
         val fabLayout = mHost.fabLayout
         fabLayout?.isExpanded = false

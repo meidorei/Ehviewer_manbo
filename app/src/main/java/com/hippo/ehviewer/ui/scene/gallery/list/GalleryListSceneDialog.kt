@@ -39,17 +39,12 @@ class GalleryListSceneDialog(val baseScene: BaseScene) {
     }
 
     fun showTagLongPressDialog(ehTags: EhTagDatabase?) {
-        val temp: String?
-        val index = tagName!!.indexOf(':')
-        temp = if (index >= 0) {
-            tagName!!.substring(index + 1)
-        } else {
-            tagName
-        }
+        val tag = tagName ?: return
+        val temp = tag.substringAfter(':')
         val title = if (Settings.getShowTagTranslations()) {
-            TagTranslationUtil.getTagCN(tagName, ehTags) + "(" + tagName + ")"
+            TagTranslationUtil.getTagCN(tag, ehTags) + "(" + tag + ")"
         } else {
-            tagName
+            tag
         }
         val content = LayoutInflater.from(context).inflate(R.layout.dialog_tag_actions, null)
         val builder = AlertDialog.Builder(context!!)
@@ -62,20 +57,27 @@ class GalleryListSceneDialog(val baseScene: BaseScene) {
         val dialog = builder.create()
         content.findViewById<android.widget.Button>(R.id.tag_action_copy).setOnClickListener {
             dialog.dismiss()
-            copyTag(tagName)
+            copyTag(tag)
         }
         content.findViewById<android.widget.Button>(R.id.tag_action_subscribe).setOnClickListener {
             dialog.dismiss()
-            requestTag(tagName, true)
+            requestTag(tag, true)
         }
         content.findViewById<android.widget.Button>(R.id.tag_action_follow).apply {
-            setText(
-                if (LocalFollowRepository.getInstance().contains(tagName))
-                    R.string.local_unfollow else R.string.local_follow
-            )
+            val followed = LocalFollowRepository.getInstance().contains(tag)
+            setText(if (followed) R.string.local_unfollow else R.string.local_follow)
             setOnClickListener {
                 dialog.dismiss()
-                toggleLocalFollow()
+                if (followed) {
+                    LocalFollowScene.confirmUnfollow(context, tag) {
+                        onFollowChanged(R.string.local_follow_removed)
+                    }
+                } else if (LocalFollowRepository.getInstance().add(tag)) {
+                    LocalUpdateService.startPendingBaselines(context)
+                    onFollowChanged(R.string.local_follow_added)
+                } else {
+                    onFollowChanged(R.string.local_follow_already)
+                }
             }
         }
         content.findViewById<View>(R.id.tag_action_definition).setOnClickListener {
@@ -88,24 +90,12 @@ class GalleryListSceneDialog(val baseScene: BaseScene) {
         }
         content.findViewById<View>(R.id.tag_action_exclude).setOnClickListener {
             dialog.dismiss()
-            requestTag(tagName, false)
+            requestTag(tag, false)
         }
         dialog.show()
     }
 
-    private fun toggleLocalFollow() {
-        val tag = tagName ?: return
-        val repository = LocalFollowRepository.getInstance()
-        val message: Int
-        if (repository.contains(tag)) {
-            repository.remove(tag)
-            message = R.string.local_follow_removed
-        } else if (repository.add(tag)) {
-            LocalUpdateService.startPendingBaselines(context!!)
-            message = R.string.local_follow_added
-        } else {
-            message = R.string.local_follow_already
-        }
+    private fun onFollowChanged(@StringRes message: Int) {
         Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
         if (baseScene is GalleryDetailScene) {
             baseScene.refreshLocalFollowHighlights()

@@ -104,6 +104,17 @@ public final class LocalFollowScene extends ToolbarScene {
         if (transition != null) transition.showView(visible.isEmpty() ? 1 : 0);
     }
 
+    static void confirmUnfollow(Context context, String tag, Runnable onRemoved) {
+        new AlertDialog.Builder(context)
+                .setTitle(R.string.local_unfollow)
+                .setMessage(context.getString(R.string.local_unfollow_confirm, tag))
+                .setNegativeButton(R.string.local_follow_keep, null)
+                .setPositiveButton(R.string.local_unfollow, (dialog, which) -> {
+                    LocalFollowRepository.getInstance().remove(tag);
+                    onRemoved.run();
+                }).show();
+    }
+
     private final class FollowAdapter extends RecyclerView.Adapter<FollowHolder> {
         private final Context context;
         private final LayoutInflater inflater;
@@ -121,17 +132,12 @@ public final class LocalFollowScene extends ToolbarScene {
         @Override public void onBindViewHolder(FollowHolder holder, int position) {
             String tag = visible.get(position);
             holder.label.setText(tag);
-            holder.delete.setOnClickListener(v -> new AlertDialog.Builder(context)
-                    .setTitle(R.string.local_unfollow)
-                    .setMessage(getString(R.string.delete_quick_search_message, tag))
-                    .setNegativeButton(android.R.string.cancel, null)
-                    .setPositiveButton(android.R.string.ok, (dialog, which) -> {
-                        LocalFollowRepository.getInstance().remove(tag);
-                        all.remove(tag);
-                        visible.remove(tag);
-                        notifyDataSetChanged();
-                        updateEmpty();
-                    }).show());
+            holder.delete.setOnClickListener(v -> confirmUnfollow(context, tag, () -> {
+                all.remove(tag);
+                visible.remove(tag);
+                notifyDataSetChanged();
+                updateEmpty();
+            }));
         }
 
         @Override public int getItemCount() { return visible.size(); }

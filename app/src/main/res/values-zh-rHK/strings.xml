@@ -1008,9 +1008,9 @@
     <string name="from_archive_download">%s 來自歸檔下載</string>
     <string name="from_hentai_home">%s 來自 Hentai@Home</string>
     <string name="current_moderation_power">當前審核權力 %s</string>
-    <string name="reset_cost">重置成本 %s</string>
+    <string name="reset_cost">花費 %1$d GP 重設</string>
     <string name="ip_base_limits">基於 IP 的配額</string>
-    <string name="limit_unneed_reset">目前無需重置配額，請在重新整理後再試～</string>
+    <string name="limit_unneed_reset">目前毋須重設配額</string>
 
     <string name="pagination_count">數量</string>
     <string name="pagination_page_and_item">r/p</string>
@@ -1119,4 +1119,11 @@
     <string name="local_follow_updates_retry">重試</string>
     <string name="local_follow_updates_posted">發佈：%1$s</string>
     <string name="local_follow_updates_tags">符合追更：%1$s</string>
+    <string name="download_selection_changed">下載清單已更改，請重新選取。</string>
+    <string name="local_unfollow">取消追更</string>
+    <string name="local_follow_keep">保留追更</string>
+    <string name="local_unfollow_confirm">取消追更「%1$s」會清除這個標籤的已讀和未讀紀錄、掃描進度和已讀分隔線。其他追更和書籤不受影響。</string>
+    <string name="limit_reset_title">重設配額</string>
+    <string name="limit_reset_confirm">重設圖片配額會扣除 %1$d GP。確定要繼續嗎？</string>
+    <string name="limit_reset_unknown">重設費用不詳，請重新整理</string>
 </resources>

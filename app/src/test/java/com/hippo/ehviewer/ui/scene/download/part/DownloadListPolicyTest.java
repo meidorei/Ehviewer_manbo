@@ -3,6 +3,7 @@ package com.hippo.ehviewer.ui.scene.download.part;
 import static org.junit.Assert.*;
 import com.hippo.ehviewer.dao.DownloadInfo;
 import com.hippo.ehviewer.reader.ReadingQueueSnapshot;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.HashSet;
@@ -32,6 +33,33 @@ public class DownloadListPolicyTest {
 
     private DownloadInfo info(long gid) {
         return new DownloadInfo(gid);
+    }
+
+    @Test public void pageOffsetsCannotSelectAnotherDownloadOrPartOfTheLastPage() {
+        List<DownloadInfo> source = new ArrayList<>();
+        for (long gid = 1; gid <= 501; gid++) source.add(info(gid));
+        int second = DownloadPaginationPolicy.positionInList(1, 501, 50, 1, true);
+        int nextPage = DownloadPaginationPolicy.positionInList(1, 501, 50, 2, true);
+        int pastEnd = DownloadPaginationPolicy.positionInList(1, 501, 50, 11, true);
+        assertEquals(source.get(1), DownloadListPolicy.resolveSelection(
+                source, Arrays.asList(second), new long[]{2}).get(0));
+        assertTrue(DownloadListPolicy.resolveSelection(
+                source, Arrays.asList(nextPage), new long[]{2}).isEmpty());
+        assertTrue(DownloadListPolicy.resolveSelection(
+                source, Arrays.asList(500, pastEnd), new long[]{501, 2}).isEmpty());
+    }
+
+    @Test public void selectionMustMatchEveryStableIdAndKeepsDisplayOrder() {
+        List<DownloadInfo> source = Arrays.asList(info(9), info(3), info(7));
+        List<Integer> indices = Arrays.asList(0, 1);
+        assertEquals(source.subList(0, 2),
+                DownloadListPolicy.resolveSelection(source, indices, new long[]{3, 9}));
+        assertTrue(DownloadListPolicy.resolveSelection(source, indices, new long[]{3}).isEmpty());
+        assertTrue(DownloadListPolicy.resolveSelection(source, indices, new long[]{3, 7}).isEmpty());
+        assertTrue(DownloadListPolicy.resolveSelection(
+                source, Arrays.asList(0, 0), new long[]{9, 9}).isEmpty());
+        assertTrue(DownloadListPolicy.resolveSelection(
+                source, Arrays.asList(0, 3), new long[]{7, 9}).isEmpty());
     }
 
     @Test public void fixedSizeFilteredListRetainsOrderAndDoesNotMutateSource() {

@@ -50,6 +50,8 @@
 
 `Match.displayLabel()` 和 `BookmarkTagMarkerLabels` 使用当前词库处理标准名称及半角、全角冒号的部分译名。自定义名和完整译名保留。标签绑定不写 DAO、不请求网络。列表与网格共用 `BookmarkTagGroup` 和纯 Java `BookmarkTagLayout`，使用 12sp 单行圆角标签、两排和 `+N`，支持主题、RTL 与完整无障碍描述。云收藏与本地收藏使用不同 viewType，回收时清除旧提示。
 
+`GalleryListScene` 保存用户确认的书签名。`BookmarksDraw` 在绑定列表、长按菜单和删除确认框时调用 `BookmarkTagMarkerPolicy.displayBookmarkName()`，不把译名写回 `QuickSearch`。标签长按菜单和管理页共用 `LocalFollowScene.confirmUnfollow()`，只有确认后才调用 `LocalFollowRepository.remove()`。
+
 ## 数据库与范围
 
 当前 [DaoMaster.java](../app/src/main/java/com/hippo/ehviewer/dao/DaoMaster.java) 的 `SCHEMA_VERSION = 17`。新建库从 `DaoMaster.createAllTables()` 进入。存量升级由 `EhDB.DBOpenHelper.onUpgrade()` 调用 `upgradeDB()`，按旧版本连续执行后续分支。导入旧备份也复用这个升级入口。
@@ -133,6 +135,7 @@ schema 16→17 为跨站已读和分页缺口增加本机同步表。迁移恢�
 ### 下载分页与阅读
 
 - [DownloadPaginationPolicy](../app/src/main/java/com/hippo/ehviewer/ui/scene/download/part/DownloadPaginationPolicy.java) 统一计算页码、适配器条数与双向位置映射。分页开启且当前列表超过 500 本才分页，其他页的位置返回 `-1`。`DownloadPaginationController` 同步指示器与每页条数，视图销毁时解绑。
+- 页码或每页数量改变前，控制器先退出多选。`DownloadListPolicy.resolveSelection()` 将勾选位置映射到的条目与适配器记录的稳定 GID 逐一核对。任一项越界、缺失或不匹配都会中止整批操作，删除和移动对话框持有已核对的列表副本。
 - 搜索和排序在副本上执行，结果回主线程后按当前 GID 过滤。增删先同步筛选副本并修正页码，再通知适配器。无筛选时保留管理器原列表。合并查询进度时只读现存目录，迟到回调排除已删项目。
 - `DownloadReadingQueue` 保存打开时的候选顺序，主线程复制候选元数据，后台检查文件，切换前再核实下载记录。`READING_QUEUE` 则保存最近阅读和进度。`ReadingQueueEligibility` 要求下载完成、`archiveUri` 为空且本地目录存在。外部归档和 `local-album:` 相册不会进入自动删除队列。
 - 普通和下载阅读器共用 [GLRootView](../app/src/main/java/com/hippo/lib/glview/view/GLRootView.java)。渲染线程在 `eglChooseConfig` 直接返回 `EGL_NOT_INITIALIZED` 时补一次初始化。刷新率控制见 `util/ReadingRefreshRate.java`。
@@ -142,6 +145,8 @@ schema 16→17 为跨站已读和分页缺口增加本机同步表。迁移恢�
 - [列表恢复](../app/src/main/java/com/hippo/widget/ContentLayout.java) 同步保存数据列表副本、分页边界副本与下一页信息。总页数未知时仍推进已加载页数。恢复时检查边界数量、顺序与末尾位置。边界无法还原时把已有条目合为一页，数据已随进程丢失时才重新请求。追更与书签的扫描进度和阅读边界独立管理。
 
 ### 归档与下载恢复
+
+[LimitsRequestState](../app/src/main/java/com/hippo/ehviewer/widget/LimitsRequestState.java) 让侧栏刷新、归档 GP 查询和配额重置共用请求状态。未获取费用时 `HomeDetail.resetCost()` 返回 `-1`。重置只接受同一次刷新返回的正数报价，失败或取消请求后需重新获取费用。
 
 [归档页解析](../app/src/main/java/com/hippo/ehviewer/client/parser/ArchiveParser.java) 使用 `#db` 下的标题和 `dltype` 表单识别原档与重采样。归档页缺少余额时复用侧栏请求，将四项 GP 收入之和标为累计所得。未登录、关闭配额显示或解析不完整时隐藏。关闭对话框会取消选项请求并解绑侧栏回调。
 

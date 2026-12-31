@@ -828,9 +828,9 @@
     <string name="from_archive_download">%s von Archiv-Downloads</string>
     <string name="from_hentai_home">%s von Hentai@Home</string>
     <string name="current_moderation_power">Aktuelle Moderationskraft %s</string>
-    <string name="reset_cost">Kosten %s zum Zurücksetzen</string>
+    <string name="reset_cost">Für %1$d GP zurücksetzen</string>
     <string name="ip_base_limits">IP-basierte Limits</string>
-    <string name="limit_unneed_reset">Es besteht derzeit keine Notwendigkeit, Kontingente zurückzusetzen, bitte nach dem Aktualisieren erneut versuchen~</string>
+    <string name="limit_unneed_reset">Kein Zurücksetzen nötig</string>
 
     <string name="pagination_count">Anzahl</string>
     <string name="pagination_page_and_item">r/p</string>
@@ -932,4 +932,11 @@
     <string name="import_album_no_images">Keine unterstützten Bilder im ausgewählten Ordner</string>
     <string name="import_album_already_imported">Album wurde bereits importiert</string>
     <string name="import_album_success">%d Bilder erfolgreich importiert</string>
+    <string name="download_selection_changed">Die Downloadliste hat sich geändert. Bitte erneut auswählen.</string>
+    <string name="local_unfollow">Entfolgen</string>
+    <string name="local_follow_keep">Weiter folgen</string>
+    <string name="local_unfollow_confirm">Wenn du „%1$s“ nicht mehr folgst, werden der Lesestatus aller Einträge, der Suchfortschritt und die Lesemarkierung für dieses Tag gelöscht. Andere Tags und Lesezeichen bleiben erhalten.</string>
+    <string name="limit_reset_title">Kontingent zurücksetzen</string>
+    <string name="limit_reset_confirm">Bildkontingent für %1$d GP zurücksetzen?</string>
+    <string name="limit_reset_unknown">Kosten unbekannt. Bitte aktualisieren.</string>
 </resources>

@@ -1096,9 +1096,9 @@
     <string name="from_archive_download">%s from archive download</string>
     <string name="from_hentai_home">%s from Hentai@Home</string>
     <string name="current_moderation_power">Current Moderation Power %s</string>
-    <string name="reset_cost">Cost %s To Reset</string>
+    <string name="reset_cost">Reset for %1$d GP</string>
     <string name="ip_base_limits">IP-based limits</string>
-    <string name="limit_unneed_reset">There is currently no need to reset quotas, please try again after refreshing~</string>
+    <string name="limit_unneed_reset">No reset needed</string>
 
 
     <string name="pagination_count">count</string>
@@ -1337,4 +1337,10 @@
     <string name="local_follow_updates_retry">Retry</string>
     <string name="local_follow_updates_posted">Published: %1$s</string>
     <string name="local_follow_updates_tags">Followed tags: %1$s</string>
+    <string name="download_selection_changed">The download list changed. Select the items again.</string>
+    <string name="local_follow_keep">Keep following</string>
+    <string name="local_unfollow_confirm">Unfollowing “%1$s” clears its read and unread records, scan progress and reading marker. Other follows and bookmarks are unaffected.</string>
+    <string name="limit_reset_title">Reset quota</string>
+    <string name="limit_reset_confirm">Spend %1$d GP to reset your image quota?</string>
+    <string name="limit_reset_unknown">Reset cost unknown. Refresh to check.</string>
 </resources>

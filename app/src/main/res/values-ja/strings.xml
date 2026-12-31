@@ -867,9 +867,9 @@
     <string name="from_archive_download">%s 件のアーカイブのダウンロード</string>
     <string name="from_hentai_home">%s 件の Hentai@Home</string>
     <string name="current_moderation_power">現在のモデレーションパワー %s</string>
-    <string name="reset_cost">コスト %s をリセットする</string>
+    <string name="reset_cost">%1$d GP でリセット</string>
     <string name="ip_base_limits">IP-based limits</string>
-    <string name="limit_unneed_reset">現在、クオータをリセットする必要はありません。更新後にもう一度お試しください～</string>
+    <string name="limit_unneed_reset">リセットは不要です</string>
     <string name="pagination_count">カウント</string>
     <string name="pagination_page_and_item">r/p</string>
     <string name="settings_eh_list_show_read_progress">閲覧の進捗を表示</string>
@@ -945,4 +945,11 @@
     <string name="import_album_no_images">選択したフォルダに対応する画像がありません</string>
     <string name="import_album_already_imported">アルバムは既にインポートされています</string>
     <string name="import_album_success">%d 枚の画像をインポートしました</string>
+    <string name="download_selection_changed">ダウンロード一覧が変更されました。もう一度選択してください。</string>
+    <string name="local_unfollow">フォロー解除</string>
+    <string name="local_follow_keep">フォローを継続</string>
+    <string name="local_unfollow_confirm">「%1$s」のフォローを解除すると、このタグの既読・未読の記録、スキャンの進捗、既読の区切り線が削除されます。他のフォローやブックマークには影響しません。</string>
+    <string name="limit_reset_title">上限をリセット</string>
+    <string name="limit_reset_confirm">%1$d GP を消費して画像の利用上限をリセットしますか？</string>
+    <string name="limit_reset_unknown">費用が不明です。更新してください。</string>
 </resources>

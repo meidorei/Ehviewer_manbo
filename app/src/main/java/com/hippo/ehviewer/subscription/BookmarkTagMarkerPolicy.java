@@ -109,6 +109,33 @@ public final class BookmarkTagMarkerPolicy {
         return Collections.unmodifiableList(new ArrayList<>(matches.values()));
     }
 
+    /** Drawer labels are derived from the saved title. Never change the DAO or the query. */
+    public static String displayBookmarkName(QuickSearch bookmark, boolean showTranslations,
+                                             TagTranslator translator) {
+        String name = bookmark.name;
+        if (name == null || name.trim().isEmpty()) name = bookmark.keyword;
+        if (name == null) return "";
+        if (!showTranslations || (name.indexOf(':') < 0 && name.indexOf('：') < 0)) return name;
+        String tag = BookmarkQueryNormalizer.normalizeStandaloneTag(bookmark.keyword, true);
+        if (tag != null) return new Match(tag, name).displayLabel(true, translator);
+
+        // Only a default title can be interpreted as a combination of search terms.
+        if (!name.equals(bookmark.keyword)) return name;
+        BookmarkQueryNormalizer.ParseResult query = BookmarkQueryNormalizer.parseExactQuery(name, true);
+        if (!query.exact || query.tokens.size() < 2 || hasUploader(query)) return name;
+        StringBuilder labels = new StringBuilder();
+        boolean translated = false;
+        for (BookmarkQueryNormalizer.QueryToken token : query.tokens) {
+            if (token.negative) return name;
+            String key = token.canonical();
+            String label = new Match(key, null).displayLabel(true, translator);
+            if (labels.length() > 0) labels.append("  ");
+            labels.append(label);
+            translated |= !key.equals(label);
+        }
+        return translated ? labels.toString() : name;
+    }
+
     public interface TagTranslator {
         String translate(String tag);
 

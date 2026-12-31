@@ -8,7 +8,8 @@ public class HomeDetail {
 
     private long used = 0L;
     private long total = 0L;
-    private long resetCost = 0L;
+    // Missing quota markup is not an explicit zero-cost result.
+    private long resetCost = -1L;
     private long fromGalleryVisits = -1L;
     private long fromTorrentCompletions = -1L;
     private long fromArchiveDownloads = -1L;

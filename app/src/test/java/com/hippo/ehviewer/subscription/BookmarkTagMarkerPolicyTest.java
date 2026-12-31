@@ -17,6 +17,43 @@ import java.util.List;
 import java.util.stream.Collectors;
 
 public class BookmarkTagMarkerPolicyTest {
+    @Test public void drawerPreservesCustomTitlesAcrossTranslationChanges() {
+        for (String name : Arrays.asList("稍后看", "我的:清单", "artist:another", "\"$5\"")) {
+            QuickSearch search = bookmark(ListUrlBuilder.MODE_NORMAL, "artist:\"example$\"", name);
+            for (boolean enabled : new boolean[]{false, true, false}) {
+                assertEquals(name, BookmarkTagMarkerPolicy.displayBookmarkName(search, enabled,
+                        tag -> { throw new AssertionError("Custom title must not be translated"); }));
+                assertEquals(name, search.name);
+                assertEquals("artist:\"example$\"", search.keyword);
+            }
+        }
+    }
+
+    @Test public void drawerTranslatesOnlyForDisplayAndFallsBackToOriginalSpelling() {
+        String query = "a:\"Example Author$\"";
+        QuickSearch search = bookmark(ListUrlBuilder.MODE_NORMAL, query, query);
+        assertEquals("作者:示例", BookmarkTagMarkerPolicy.displayBookmarkName(search, true, tag -> {
+            assertEquals("artist:example author", tag);
+            return "作者:示例";
+        }));
+        assertEquals(query, BookmarkTagMarkerPolicy.displayBookmarkName(search, false, null));
+        assertEquals(query, BookmarkTagMarkerPolicy.displayBookmarkName(search, true, tag -> null));
+        assertEquals(query, search.name);
+        assertEquals(query, search.keyword);
+    }
+
+    @Test public void drawerKeepsCompoundLabelsSeparateFromCustomNames() {
+        String query = "artist:example  language:chinese";
+        QuickSearch search = bookmark(ListUrlBuilder.MODE_NORMAL, query, query);
+        BookmarkTagMarkerPolicy.TagTranslator translator =
+                tag -> tag.equals("artist:example") ? "作者:示例" : "语言:中文";
+        assertEquals("作者:示例  语言:中文",
+                BookmarkTagMarkerPolicy.displayBookmarkName(search, true, translator));
+        assertEquals(query, search.name);
+        search.name = "分类:自选";
+        assertEquals(search.name, BookmarkTagMarkerPolicy.displayBookmarkName(search, true, translator));
+    }
+
     @Test public void oldManTagAndQuotedSearchBothMatchChineseGalleryAlongsideFemaleHints() {
         for (QuickSearch oldMan : Arrays.asList(
                 bookmark(ListUrlBuilder.MODE_TAG, "male:old man", "男性:老人"),

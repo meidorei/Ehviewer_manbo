@@ -985,9 +985,9 @@
     <string name="from_archive_download">%s จากการดาวน์โหลดไฟล์บีบอัด</string>
     <string name="from_hentai_home">%s จาก Hentai@Home</string>
     <string name="current_moderation_power">พลังการดูแลปัจจุบัน %s</string>
-    <string name="reset_cost">ค่าใช้จ่าย %s เพื่อรีเซ็ต</string>
+    <string name="reset_cost">รีเซ็ตด้วย %1$d GP</string>
     <string name="ip_base_limits">ขีดจำกัดตาม IP</string>
-    <string name="limit_unneed_reset">ปัจจุบันไม่จำเป็นต้องรีเซ็ตโควต้า กรุณาลองอีกครั้งหลังจากรีเฟรช~</string>
+    <string name="limit_unneed_reset">ยังไม่จำเป็นต้องรีเซ็ตโควตา</string>
 
     <string name="pagination_count">จำนวน</string>
     <string name="pagination_page_and_item">r/p</string>
@@ -997,4 +997,11 @@
     <string name="spen_next_page">หน้าถัดไป</string>
     <string name="category_all">ทั้งหมด</string>
 
+    <string name="download_selection_changed">รายการดาวน์โหลดเปลี่ยนไป โปรดเลือกอีกครั้ง</string>
+    <string name="local_unfollow">เลิกติดตาม</string>
+    <string name="local_follow_keep">ติดตามต่อ</string>
+    <string name="local_unfollow_confirm">การเลิกติดตาม “%1$s” จะล้างประวัติรายการที่อ่านแล้วและยังไม่ได้อ่าน ความคืบหน้าในการสแกน และเส้นแบ่งรายการที่อ่านแล้วของแท็กนี้ โดยไม่กระทบแท็กอื่นที่ติดตามหรือบุ๊กมาร์ก</string>
+    <string name="limit_reset_title">รีเซ็ตโควตา</string>
+    <string name="limit_reset_confirm">ใช้ %1$d GP เพื่อรีเซ็ตโควตารูปภาพหรือไม่</string>
+    <string name="limit_reset_unknown">ไม่ทราบค่ารีเซ็ต โปรดรีเฟรช</string>
 </resources>

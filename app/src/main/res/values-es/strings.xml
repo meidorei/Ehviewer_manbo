@@ -986,13 +986,20 @@
     <string name="from_archive_download">%s de descarga de archivo</string>
     <string name="from_hentai_home">%s de Hentai@Home</string>
     <string name="current_moderation_power">Poder de moderación actual %s</string>
-    <string name="reset_cost">Costo %s para reiniciar</string>
+    <string name="reset_cost">Restablecer por %1$d GP</string>
     <string name="ip_base_limits">Límites basados en IP</string>
-    <string name="limit_unneed_reset">Actualmente no hay necesidad de reiniciar las cuotas, por favor intente nuevamente después de actualizar~</string>
+    <string name="limit_unneed_reset">No es necesario restablecer la cuota</string>
     <string name="yes">Sí</string>
     <string name="cancel">Cancelar</string>
     <string name="dummy_button">Botón ficticio</string>
     <string name="dummy_content">CONTENIDO\nFICTICIO</string>
     <string name="my_tags">Mis etiquetas</string>
 
+    <string name="download_selection_changed">La lista de descargas ha cambiado. Vuelve a seleccionar los elementos.</string>
+    <string name="local_unfollow">Dejar de seguir</string>
+    <string name="local_follow_keep">Mantener seguimiento</string>
+    <string name="local_unfollow_confirm">Si dejas de seguir «%1$s», se borrarán los registros de elementos leídos y sin leer, el progreso del análisis y la marca de lectura de esta etiqueta. Se conservarán las demás etiquetas y los marcadores.</string>
+    <string name="limit_reset_title">Restablecer cuota</string>
+    <string name="limit_reset_confirm">¿Gastar %1$d GP para restablecer la cuota de imágenes?</string>
+    <string name="limit_reset_unknown">Coste desconocido. Actualiza los datos.</string>
 </resources>

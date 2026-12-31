@@ -5,11 +5,10 @@ import android.content.Context
 import android.util.AttributeSet
 import android.view.LayoutInflater
 import android.view.View
-import android.view.View.OnClickListener
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.TextView
-import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
 import com.github.ybq.android.spinkit.SpinKitView
 import com.hippo.ehviewer.EhApplication
 import com.hippo.ehviewer.R
@@ -32,7 +31,9 @@ class LimitsCountView : FrameLayout {
     //    private TextView currentPower;
     private var resetLimits: TextView? = null
 
-    private var homeDetail: HomeDetail? = null
+    private val requests = LimitsRequestState()
+    private var resetDialog: AlertDialog? = null
+    private var expandAfterLoad = false
     private var pendingGpCallback: GpCallback? = null
 
     fun interface GpCallback {
@@ -41,13 +42,13 @@ class LimitsCountView : FrameLayout {
 
     fun loadTotalGp(callback: GpCallback) {
         if (!Settings.isLogin() || !Settings.getShowEhLimits() || refreshIcon == null) return
-        val gp = homeDetail?.totalGpGained ?: -1L
+        val gp = requests.detail?.totalGpGained ?: -1L
         if (gp >= 0) {
             callback.onLoaded(gp)
         } else {
             // Reuse an in-flight sidebar request without expanding the drawer.
             pendingGpCallback = callback
-            if (refreshing?.visibility != VISIBLE) onLoadData(refreshIcon!!)
+            onLoadData(refreshIcon!!)
         }
     }
 
@@ -122,10 +123,10 @@ class LimitsCountView : FrameLayout {
         //        rows.add(currentPower);
         rows.add(resetLimits)
 
-        setOnClickListener { view: View -> this.onClick(view) }
+        setOnClickListener { toggleDetails() }
 
-        resetLimits!!.setOnClickListener { view: View -> this.resetLimit(view) }
-        limitsCount!!.setOnClickListener { view: View -> this.onClick(view) }
+        resetLimits!!.setOnClickListener { confirmReset() }
+        limitsCount!!.setOnClickListener { toggleDetails() }
         refreshIcon!!.setOnClickListener { view: View -> this.onLoadData(view) }
 
         if (onViewNeedGone == null) {
@@ -136,20 +137,31 @@ class LimitsCountView : FrameLayout {
         }
     }
 
-    private fun resetLimit(view: View) {
-        if (homeDetail!!.resetCost() == 0L) {
-            Toast.makeText(context, R.string.limit_unneed_reset, Toast.LENGTH_LONG).show()
-            onLoadData(view)
-            return
-        }
-        refreshIcon!!.visibility = GONE
-        refreshing!!.visibility = VISIBLE
-        val callback: EhClient.Callback<HomeDetail> = LimitsCountDataListener(context, view)
+    private fun confirmReset() {
+        val quote = requests.detail ?: return
+        if (resetDialog != null || !requests.canReset() || gone || animating ||
+            !Settings.isLogin() || !Settings.getShowEhLimits()) return
+        val cost = quote.resetCost()
+        resetDialog = AlertDialog.Builder(context)
+            .setTitle(R.string.limit_reset_title)
+            .setMessage(context.getString(R.string.limit_reset_confirm, cost))
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.limit_reset_title) { dialog, _ ->
+                if (dialog === resetDialog && isAttachedToWindow &&
+                    Settings.isLogin() && Settings.getShowEhLimits() &&
+                    requests.beginReset(quote, cost)) {
+                    executeRequest(EhClient.METHOD_RESET_LIMIT)
+                }
+            }
+            .setOnDismissListener { if (it === resetDialog) resetDialog = null }
+            .show()
+    }
 
-        val request = EhRequest()
-            .setMethod(EhClient.METHOD_RESET_LIMIT)
-            .setCallback(callback)
-        EhApplication.getEhClient(context).execute(request)
+    override fun onDetachedFromWindow() {
+        expandAfterLoad = false
+        resetDialog?.dismiss()
+        resetDialog = null
+        super.onDetachedFromWindow()
     }
 
     fun onLoadData(view: View, checkData: Boolean) {
@@ -162,7 +174,7 @@ class LimitsCountView : FrameLayout {
         } else {
             this.visibility = VISIBLE
         }
-        if (checkData && homeDetail != null) {
+        if (checkData && requests.detail != null) {
             return
         }
         if (refreshIcon == null || refreshing == null) {
@@ -172,37 +184,29 @@ class LimitsCountView : FrameLayout {
     }
 
     private fun onLoadData(view: View) {
+        // A tap during the automatic drawer refresh should reuse it and still expand the rows.
+        if (view === this) expandAfterLoad = true
+        if (!requests.beginRefresh()) return
+        resetDialog?.dismiss()
+        executeRequest(EhClient.METHOD_GET_HOME)
+    }
+
+    private fun executeRequest(method: Int) {
+        resetLimits!!.isEnabled = false
         refreshIcon!!.visibility = GONE
         refreshing!!.visibility = VISIBLE
-        val callback: EhClient.Callback<HomeDetail>
-        if (view === this) {
-            callback = LimitsCountDataListener(context, view)
-        } else {
-            callback = LimitsCountDataListener(context)
-        }
         val request = EhRequest()
-            .setMethod(EhClient.METHOD_GET_HOME)
-            .setCallback(callback)
+            .setMethod(method)
+            .setCallback(LimitsCountDataListener())
         EhApplication.getEhClient(context).execute(request)
     }
 
-    private fun onClick(view: View) {
-        try{
-            if (homeDetail == null) {
-                onLoadData(this)
-                return
-            }
-            if (animating) {
-                return
-            }
-            animating = true
-            if (gone) {
-                showNext()
-            } else {
-                removeNext()
-            }
-        }catch (e:Exception){
-            e.printStackTrace();
+    private fun toggleDetails() {
+        if (animating) return
+        when {
+            !gone -> hide()
+            requests.detail == null -> onLoadData(this)
+            else -> show()
         }
     }
 
@@ -217,23 +221,22 @@ class LimitsCountView : FrameLayout {
             .setListener(onViewNeedGone)
     }
 
-    private fun bindingData() {
+    private fun bindingData(detail: HomeDetail) {
         fromGallery!!.text =
-            resources.getString(R.string.from_gallery_visits, homeDetail!!.fromGalleryVisits)
+            resources.getString(R.string.from_gallery_visits, detail.fromGalleryVisits)
         fromTorrent!!.text =
             resources.getString(
                 R.string.from_torrent_completions,
-                homeDetail!!.fromTorrentCompletions
+                detail.fromTorrentCompletions
             )
         fromDownload!!.text =
-            resources.getString(R.string.from_archive_download, homeDetail!!.fromArchiveDownloads)
+            resources.getString(R.string.from_archive_download, detail.fromArchiveDownloads)
         fromHentai!!.text =
-            resources.getString(R.string.from_hentai_home, homeDetail!!.fromHentaiAtHome)
-        //        currentPower.setText(getResources().getString(R.string.current_moderation_power, homeDetail.getCurrentModerationPower()));
-        resetLimits!!.text = resources.getString(R.string.reset_cost, homeDetail!!.resetCost)
+            resources.getString(R.string.from_hentai_home, detail.fromHentaiAtHome)
     }
 
     fun hide() {
+        expandAfterLoad = false
         if (animating || gone) {
             return
         }
@@ -293,38 +296,32 @@ class LimitsCountView : FrameLayout {
         }
     }
 
-    protected inner class LimitsCountDataListener : EhClient.Callback<HomeDetail> {
-        private val context: Context
-        private var view: View? = null
-
-        constructor(context: Context) {
-            this.context = context
-        }
-
-        constructor(context: Context, view: View?) {
-            this.context = context
-            this.view = view
-        }
-
+    private inner class LimitsCountDataListener : EhClient.Callback<HomeDetail> {
         override fun onSuccess(result: HomeDetail) {
-            homeDetail = result
-            limitsCount!!.text = homeDetail!!.getImageLimits(context)
+            limitsCount!!.text = result.getImageLimits(context)
             val callback = pendingGpCallback
-            finishLoading()
-            bindingData()
+            val expand = expandAfterLoad
+            finishLoading(result)
+            bindingData(result)
             val gp = result.totalGpGained
             if (gp >= 0 && Settings.isLogin() && Settings.getShowEhLimits()) {
                 callback?.onLoaded(gp)
             }
-            if (view != null && gone) {
-                onClick(view!!)
-            }
+            if (expand && gone) show()
         }
 
-        private fun finishLoading() {
+        private fun finishLoading(result: HomeDetail? = null) {
+            requests.finish(result)
+            expandAfterLoad = false
             pendingGpCallback = null
             refreshIcon?.visibility = VISIBLE
             refreshing?.visibility = GONE
+            resetLimits?.isEnabled = requests.canReset()
+            resetLimits?.text = when {
+                result == null || result.resetCost() < 0 -> resources.getString(R.string.limit_reset_unknown)
+                result.resetCost() == 0L -> resources.getString(R.string.limit_unneed_reset)
+                else -> resources.getString(R.string.reset_cost, result.resetCost())
+            }
         }
 
         override fun onFailure(e: Exception) = finishLoading()

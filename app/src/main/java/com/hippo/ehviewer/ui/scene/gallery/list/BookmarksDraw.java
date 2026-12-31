@@ -24,7 +24,7 @@ import com.hippo.ehviewer.R;
 import com.hippo.ehviewer.Settings;
 import com.hippo.ehviewer.client.EhTagDatabase;
 import com.hippo.ehviewer.dao.QuickSearch;
-import com.hippo.ehviewer.util.TagTranslationUtil;
+import com.hippo.ehviewer.subscription.BookmarkTagMarkerPolicy;
 import com.hippo.ehviewer.subscription.CheckpointKey;
 import com.hippo.ehviewer.subscription.FeedCheckpoint;
 import com.hippo.ehviewer.subscription.QuerySignatureFactory;
@@ -52,7 +52,7 @@ public class BookmarksDraw {
     private final Context context;
     private final LayoutInflater inflater;
 
-    private final EhTagDatabase ehTags;
+    private final BookmarkTagMarkerPolicy.TagTranslator translator;
 
     private static final String QUICK_SEARCH_DRAW_SCROLL_Y = "QuickSearchDrawScrollY";
     private static final String QUICK_SEARCH_DRAW_SCROLL_POS = "QuickSearchDrawScrollPos";
@@ -76,7 +76,7 @@ public class BookmarksDraw {
         if (ehTags == null) {
             ehTags = EhTagDatabase.getInstance(context);
         }
-        this.ehTags = ehTags;
+        translator = BookmarkTagMarkerLabels.translator(ehTags);
         ehApplication = (EhApplication) context.getApplicationContext();
     }
 
@@ -92,31 +92,7 @@ public class BookmarksDraw {
 
         AssertUtils.assertNotNull(context);
 
-        List<QuickSearch> quickSearchList = EhDB.getAllQuickSearch();
-        //汉化标签
-        final boolean judge = Settings.getShowTagTranslations();
-        if (judge && !quickSearchList.isEmpty()) {
-            for (int i = 0; i < quickSearchList.size(); i++) {
-                String name = quickSearchList.get(i).getName();
-                //重设标签名称,并跳过已翻译的标签
-                if (name != null && 2 == name.split(":").length) {
-                    quickSearchList.get(i).setName(TagTranslationUtil.getTagCN(name.split(":"), ehTags));
-                    EhDB.updateQuickSearch(quickSearchList.get(i));
-                }
-            }
-        } else if (!judge && !quickSearchList.isEmpty()) {
-            for (int i = 0; i < quickSearchList.size(); i++) {
-                String name = quickSearchList.get(i).getName();
-                //重设标签名称,并跳过未翻译的标签
-                if (null != name && 1 == name.split(":").length) {
-                    quickSearchList.get(i).setName(quickSearchList.get(i).getKeyword());
-                    EhDB.updateQuickSearch(quickSearchList.get(i));
-                }
-            }
-        }
-
-
-        bookmarks = quickSearchList;
+        bookmarks = EhDB.getAllQuickSearch();
         updates.clear();
         originalOrder.clear();
         for (int i = 0; i < bookmarks.size(); i++) {
@@ -135,7 +111,7 @@ public class BookmarksDraw {
                 QuickSearch item = getItem(position);
                 String badge = item == null ? null : updates.get(item.getId());
                 UpdateBadgeFormatter.bind(context, count, indicator, label, detail,
-                        item == null ? "" : item.name, badge,
+                        item == null ? "" : displayName(item), badge,
                         item == null ? "" : item.keyword);
                 return view;
             }
@@ -283,10 +259,15 @@ public class BookmarksDraw {
         LocalUpdateTaskDialog.show(context, snapshot, true);
     }
 
+    private String displayName(QuickSearch search) {
+        return BookmarkTagMarkerPolicy.displayBookmarkName(
+                search, Settings.getShowTagTranslations(), translator);
+    }
+
     private void confirmDelete(QuickSearch search) {
         new AlertDialog.Builder(context)
                 .setTitle(R.string.delete_quick_search_title)
-                .setMessage(context.getString(R.string.delete_quick_search_message, search.name))
+                .setMessage(context.getString(R.string.delete_quick_search_message, displayName(search)))
                 .setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(android.R.string.ok, (dialog, which) -> deleteBookmark(search))
                 .show();
@@ -296,7 +277,7 @@ public class BookmarksDraw {
         View title = inflater.inflate(R.layout.dialog_quick_search_action_title, null, false);
         TextView name = title.findViewById(R.id.quick_search_action_title);
         TextView detail = title.findViewById(R.id.quick_search_action_detail);
-        name.setText(search.name);
+        name.setText(displayName(search));
         if (search.keyword == null || search.keyword.isEmpty()) {
             detail.setVisibility(View.GONE);
         } else {

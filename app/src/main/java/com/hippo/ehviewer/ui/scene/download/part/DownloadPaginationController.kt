@@ -54,13 +54,11 @@ class DownloadPaginationController(private val mHost: Host) {
     private var paginationIndicator: PaginationIndicator? = null
     private val pageChangeListener = MyPageChangeListener(object : PageChangeCallback {
         override fun onPageChanged(newIndexPage: Int) {
-            indexPage = newIndexPage
-            onUserPageChange()
+            onUserPageChange(newIndexPage, pageSize)
         }
 
         override fun onPageSizeChanged(newPageSize: Int) {
-            pageSize = newPageSize
-            onUserPageChange()
+            onUserPageChange(indexPage, newPageSize)
         }
     })
 
@@ -74,8 +72,17 @@ class DownloadPaginationController(private val mHost: Host) {
         paginationIndicator = indicator
     }
 
+    private fun setPage(page: Int, count: Int) {
+        if (page == indexPage && count == pageSize) return
+        // EasyRecyclerView resolves checked positions against the current adapter on exit.
+        mHost.recyclerView?.outOfCustomChoiceMode()
+        indexPage = page
+        pageSize = count
+    }
+
     @SuppressLint("NotifyDataSetChanged")
-    private fun onUserPageChange() {
+    private fun onUserPageChange(page: Int, count: Int) {
+        setPage(page, count)
         mHost.notifyAdapter?.notifyDataSetChanged()
         mHost.recyclerView?.scrollToPosition(0)
         queryUnreadSpiderInfo()
@@ -89,11 +96,12 @@ class DownloadPaginationController(private val mHost: Host) {
         position, mHost.list?.size ?: 0, pageSize, indexPage, isCanPagination
     )
 
-    fun normalizePage() {
-        pageSize = pageSize.coerceAtLeast(1)
-        indexPage = DownloadPaginationPolicy.clampPage(
-            mHost.list?.size ?: 0, pageSize, indexPage, isCanPagination
+    private fun normalizePage(requestedPage: Int = indexPage) {
+        val count = pageSize.coerceAtLeast(1)
+        val page = DownloadPaginationPolicy.clampPage(
+            mHost.list?.size ?: 0, count, requestedPage, isCanPagination
         )
+        setPage(page, count)
         pageChangeListener.sync(indexPage, pageSize)
     }
 
@@ -242,10 +250,7 @@ class DownloadPaginationController(private val mHost: Host) {
         val list = mHost.list ?: return
         if (position !in list.indices) return
         val previousPage = indexPage
-        if (DownloadPaginationPolicy.isPaged(list.size, isCanPagination)) {
-            indexPage = position / pageSize + 1
-        }
-        normalizePage()
+        normalizePage(position / pageSize.coerceAtLeast(1) + 1)
         if (indexPage != previousPage) {
             paginationIndicator?.skip2Pos(indexPage)
             mHost.notifyAdapter?.notifyDataSetChanged()

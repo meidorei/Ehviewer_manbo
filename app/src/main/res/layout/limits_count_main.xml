@@ -81,10 +81,12 @@
         android:translationZ="-50dp"
         android:visibility="gone" />
 
-    <TextView
+    <androidx.appcompat.widget.AppCompatButton
         android:id="@+id/reset_limits"
+        style="@style/Widget.AppCompat.Button.Borderless"
         android:layout_width="match_parent"
-        android:layout_height="24dp"
+        android:layout_height="wrap_content"
+        android:minHeight="48dp"
         android:layout_gravity="center_horizontal"
         android:paddingHorizontal="@dimen/limits_layout_padding"
         android:layout_marginHorizontal="@dimen/limits_home_item_margin_h"
@@ -92,7 +94,10 @@
         android:alpha="0"
         android:background="@drawable/home_item_shape"
         android:gravity="center"
-        android:text="@string/reset_cost"
+        android:enabled="false"
+        android:foreground="?attr/selectableItemBackground"
+        android:text="@string/limit_reset_unknown"
+        android:textAllCaps="false"
         android:textAlignment="center"
         android:translationZ="-50dp"
         android:visibility="gone" />
@@ -122,6 +127,7 @@
             android:id="@+id/refresh_icon"
             android:layout_width="24dp"
             android:layout_height="24dp"
+            android:contentDescription="@string/refresh_limits"
             android:layout_gravity="end|center_vertical"
             android:scaleType="fitXY"
             app:srcCompat="@drawable/v_refresh_dark_x24" />
