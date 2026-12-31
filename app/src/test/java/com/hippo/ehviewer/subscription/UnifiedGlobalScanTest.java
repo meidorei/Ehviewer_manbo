@@ -69,10 +69,44 @@ public class UnifiedGlobalScanTest {
         assertTrue(scan.bookmarkCovered);
     }
 
+    @Test public void individualCoverageSurvivesPageLimitButNotASplitSecond() {
+        UnifiedGlobalScan scan = scan(100, 100);
+        scan.addPage(Arrays.asList(gallery(220, 1), gallery(150, 2)), true);
+        assertFalse(scan.followCovered);
+        assertTrue(scan.coversFollow(boundary(200)));
+        assertTrue(scan.coversBookmark(boundary(200)));
+        assertFalse(scan.coversBookmark(boundary(150)));
+        assertFalse(scan.coversFollow(boundary(150)));
+        assertFalse(scan.coversFollow(boundary(100)));
+        assertFalse(scan.coversFollow(FeedBoundary.EMPTY));
+    }
+
+    @Test public void newerItemCannotConfirmAnIncompleteSharedTop() {
+        UnifiedGlobalScan scan = scan(100, 100);
+        scan.addPage(Collections.singletonList(gallery(220, 1)), true);
+        assertFalse(scan.coversFollow(boundary(230)));
+        assertFalse(scan.coversBookmark(boundary(230)));
+        scan.addPage(Arrays.asList(gallery(220, 2), gallery(219, 3)), true);
+        assertTrue(scan.coversFollow(boundary(230)));
+        assertTrue(scan.coversBookmark(boundary(230)));
+        assertEquals(2, scan.top.gids.size());
+    }
+
+    @Test public void duplicateNormalizedTagsContributeOnlyOnce() {
+        UnifiedGlobalScan scan = scan(100, 100);
+        GalleryInfo g = gallery(110, 1);
+        g.simpleTags = new String[]{"artist:example", " ARTIST:Example "};
+        scan.addPage(Collections.singletonList(g), false);
+        assertEquals(1, scan.follows.get("artist:example").size());
+        assertEquals(1, scan.bookmarks.get(7L).size());
+    }
+
     @Test public void laggingArtistNeedsItsOwnBoundaryIncludingTheWholeSecond() {
         UnifiedGlobalScan scan = scan(200, 100);
         scan.addPage(Arrays.asList(gallery(210, 1), gallery(150, 2)), true);
         assertTrue(scan.coversFollow(boundary(200)));
+        assertTrue(scan.coversBookmark(boundary(200)));
+        assertFalse(scan.coversBookmark(boundary(150)));
         assertFalse(scan.coversFollow(boundary(150)));
         assertFalse(scan.coversFollow(boundary(120)));
         scan.addPage(Collections.singletonList(gallery(149, 3)), true);

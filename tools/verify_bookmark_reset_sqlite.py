@@ -17,7 +17,8 @@ def snapshot(db):
     tables = [row[0] for row in db.execute(
         "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'"
     )]
-    order = {"LOCAL_FOLLOW_READ": "TAG_NAME,GID", "LOCAL_FOLLOW_SCAN_GAP": "ACCOUNT_KEY,TAG_NAME"}
+    order = {"LOCAL_FOLLOW_READ": "TAG_NAME,GID", "LOCAL_FOLLOW_SCAN_GAP": "ACCOUNT_KEY,TAG_NAME",
+             "LOCAL_BOOKMARK_READ": "SOURCE_KEY,GID"}
     return {table: db.execute(f'SELECT * FROM "{table}" ORDER BY {order.get(table, "rowid")}').fetchall()
             for table in tables}
 

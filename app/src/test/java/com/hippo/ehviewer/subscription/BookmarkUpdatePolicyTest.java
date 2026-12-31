@@ -58,6 +58,16 @@ public class BookmarkUpdatePolicyTest {
         assertFalse(result.matcher.matches(gallery));
     }
 
+    @Test public void advancedSearchMustBeReproducibleBeforeUsingTheSharedFeed() {
+        QuickSearch search = search(ListUrlBuilder.MODE_NORMAL, "artist:foo");
+        search.advanceSearch = ListUrlBuilder.DEFAULT_ADVANCE;
+        assertTrue(BookmarkGlobalMatcher.compile(search).exact);
+        for (int flag : new int[]{0x04, 0x08, 0x10, 0x20, 0x40, 0x80, 0x100, 0x200, 0x400, 0x800}) {
+            search.advanceSearch = ListUrlBuilder.DEFAULT_ADVANCE | flag;
+            assertFalse("flag " + flag, BookmarkGlobalMatcher.compile(search).exact);
+        }
+    }
+
     @Test public void globalMatcherSupportsUploaderAndLocalFilters() {
         QuickSearch search = search(ListUrlBuilder.MODE_UPLOADER, "UploaderName");
         search.category = EhConfig.MANGA;

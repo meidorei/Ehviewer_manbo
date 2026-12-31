@@ -44,6 +44,7 @@ import com.hippo.lib.yorozuya.ViewUtils;
 import java.util.List;
 import java.util.Map;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.ArrayList;
 import java.util.Comparator;
 
@@ -215,31 +216,46 @@ public class BookmarksDraw {
 
     private void loadUpdateBadges(boolean sort) {
         if (bookmarks == null || adapter == null) return;
-        SubscriptionRepository repository = SubscriptionRepository.getInstance();
-        repository.execute(() -> {
-            LocalFollowRepository local = LocalFollowRepository.getInstance();
-            for (QuickSearch item : bookmarks) {
+        List<QuickSearch> source = bookmarks;
+        List<QuickSearch> items = new ArrayList<>(source);
+        Map<Long, Integer> order = new HashMap<>(originalOrder);
+        ListView view = listView;
+        SubscriptionRepository.getInstance().execute(() -> {
+            Map<Long, String> badges = new HashMap<>();
+            Map<String, String> signatures = new HashMap<>();
+            for (QuickSearch item : items) {
                 if (item.getId() == null) continue;
-                BookmarkUpdatePolicy.Result policy = BookmarkUpdatePolicy.resolve(item);
-                if (!policy.supported) {
-                    updates.put(item.getId(), context.getString(
-                            "language conflict".equals(policy.error)
-                                    ? R.string.update_language_conflict
-                                    : R.string.update_mode_unsupported));
-                    continue;
+                BookmarkUpdatePolicy.Result policy = BookmarkUpdatePolicy.validate(item);
+                if (policy.supported) {
+                    signatures.put(Long.toString(item.getId()), policy.signature);
+                } else {
+                    badges.put(item.getId(), context.getString("language conflict".equals(policy.error)
+                            ? R.string.update_language_conflict : R.string.update_mode_unsupported));
                 }
-                TagUpdateState state = local.readState(LocalFollowRepository.SOURCE_BOOKMARK,
-                        Long.toString(item.getId()), policy.signature);
-                updates.put(item.getId(), state.checkedAt == 0 ? null : state.displayCount());
+            }
+            Map<String, TagUpdateState> states = LocalFollowRepository.getInstance().readBookmarkStates(signatures);
+            for (Map.Entry<String, TagUpdateState> entry : states.entrySet()) {
+                TagUpdateState state = entry.getValue();
+                if (state.checkedAt != 0) badges.put(Long.valueOf(entry.getKey()), state.displayCount());
             }
             if (sort) {
-                bookmarks.sort(Comparator
-                        .comparingInt((QuickSearch item) -> badgeValue(updates.get(item.getId())))
-                        .reversed()
-                        .thenComparingInt(item -> originalOrder.getOrDefault(item.getId(),
-                                Integer.MAX_VALUE)));
+                items.sort(Comparator.comparingInt((QuickSearch item) -> badgeValue(badges.get(item.getId())))
+                        .reversed().thenComparingInt(item -> order.getOrDefault(item.getId(), Integer.MAX_VALUE)));
             }
-            if (listView != null) listView.post(adapter::notifyDataSetChanged);
+            view.post(() -> {
+                if (view != listView || source != bookmarks || adapter == null) return;
+                if (source.size() != items.size() || !new HashSet<>(source).containsAll(items)) {
+                    loadUpdateBadges(sort);
+                    return;
+                }
+                updates.clear();
+                updates.putAll(badges);
+                if (sort) {
+                    source.clear();
+                    source.addAll(items);
+                }
+                adapter.notifyDataSetChanged();
+            });
         });
     }
 

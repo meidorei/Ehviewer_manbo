@@ -2553,6 +2553,7 @@ public final class GalleryListScene extends BaseScene
 
     private void handleSuccessfulFeed(GalleryListParser.Result result,
                                       FeedNavigationPolicy.Request feedRequest) {
+        if (!result.hasFeedResult()) return;
         FeedBoundary openedTop = result.feedTimestamps == null
                 ? FeedMarkerPolicy.reliableTop(result.galleryInfoList)
                 : result.feedTimestamps.reliableTop();

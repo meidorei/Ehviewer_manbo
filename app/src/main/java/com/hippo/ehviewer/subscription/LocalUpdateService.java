@@ -574,9 +574,8 @@ public final class LocalUpdateService extends Service {
         List<String> chineseTags = FollowTagScan.chineseFeedTags(tags);
         for (String tag : chineseTags) {
             CheckpointKey key = followCheckpoint(contextKey, tag);
-            ensureStateProvisional(LocalFollowRepository.SOURCE_FOLLOW, tag,
-                    LocalFollowRepository.FIXED_CHINESE_SIGNATURE, key);
-            oldFollows.put(tag, SubscriptionRepository.getInstance().readCheckpoint(key));
+            oldFollows.put(tag, local.ensureScanStart(LocalFollowRepository.SOURCE_FOLLOW, tag,
+                    LocalFollowRepository.FIXED_CHINESE_SIGNATURE, key));
         }
         FeedBoundary followCursor = globalCursor(contextKey,
                 LocalGlobalCursorStore.TYPE_FOLLOW, oldFollows);
@@ -586,7 +585,7 @@ public final class LocalUpdateService extends Service {
         int completed = 0;
         boolean unsupportedBookmark = false;
         for (QuickSearch search : jobs) {
-            BookmarkUpdatePolicy.Result policy = BookmarkUpdatePolicy.resolve(search);
+            BookmarkUpdatePolicy.Result policy = BookmarkUpdatePolicy.validate(search);
             String key = Long.toString(search.id);
             local.prepareBookmarkSignature(key, policy.signature);
             if (!policy.supported) {
@@ -605,8 +604,6 @@ public final class LocalUpdateService extends Service {
         initializeGlobalBookmarks(exact, contextKey, oldBookmarks);
         FeedBoundary bookmarkCursor = globalCursor(contextKey,
                 LocalGlobalCursorStore.TYPE_BOOKMARK, oldBookmarks);
-        List<QuickSearch> bridge = new ArrayList<>();
-        exact = selectGloballyCovered(exact, oldBookmarks, bookmarkCursor, bridge);
         Map<Long, BookmarkGlobalMatcher> matchers = new LinkedHashMap<>();
         for (GlobalBookmark work : exact) matchers.put(work.search.id, work.matcher);
         UnifiedGlobalScan scan = new UnifiedGlobalScan(chineseTags, matchers, followCursor, bookmarkCursor);
@@ -643,7 +640,8 @@ public final class LocalUpdateService extends Service {
         for (String tag : tags) {
             runItem("追更 " + tag, () -> {
                 if (!oldFollows.containsKey(tag) || !scan.coversFollow(oldFollows.get(tag).current)) {
-                    checkTag(tag, totals, true);
+                    checkTag(tag, totals, true, oldFollows.containsKey(tag) && scanHost.equals(effectiveHost)
+                            ? scan.top : null);
                 } else if (followCursor.isEmpty()) {
                     local.establishBaseline(LocalFollowRepository.SOURCE_FOLLOW, tag,
                             LocalFollowRepository.FIXED_CHINESE_SIGNATURE, followCheckpoint(contextKey, tag), scan.top);
@@ -664,7 +662,7 @@ public final class LocalUpdateService extends Service {
         for (GlobalBookmark work : exact) {
             String key = Long.toString(work.search.id);
             runItem("书签 " + key, () -> {
-                if (!scan.bookmarkCovered) checkBookmark(work.search,
+                if (!scan.coversBookmark(oldBookmarks.get(work.search.id).current)) checkBookmark(work.search,
                         scanHost.equals(effectiveHost) ? scan.top : null, totals);
                 else if (bookmarkCursor.isEmpty()) local.establishBaseline(
                         LocalFollowRepository.SOURCE_BOOKMARK, key, work.policy.signature,
@@ -673,11 +671,6 @@ public final class LocalUpdateService extends Service {
                         work.policy.signature, bookmarkCheckpoint(contextKey, key, work.policy.signature),
                         scan.top, scan.bookmarks.get(work.search.id));
             }, failures);
-            unifiedProgress(++completed, total, totals, failures);
-        }
-        for (QuickSearch search : bridge) {
-            runItem("书签 " + search.id, () -> checkBookmark(search,
-                    scanHost.equals(effectiveHost) ? scan.top : null, totals), failures);
             unifiedProgress(++completed, total, totals, failures);
         }
         for (QuickSearch search : complex) {
@@ -768,7 +761,7 @@ public final class LocalUpdateService extends Service {
         for (int i = startIndex; i < tags.size(); i++) {
             String tag = tags.get(i);
             int previousFailures = failures.size();
-            runItem(tag, () -> checkTag(tag, work, false), failures);
+            runItem(tag, () -> checkTag(tag, work, false, null), failures);
             if (failures.size() > previousFailures) {
                 LocalFollowRepository.getInstance().markFollowError(followCheckpoint(sourceContext(effectiveHost), tag),
                         failures.get(previousFailures));
@@ -781,7 +774,8 @@ public final class LocalUpdateService extends Service {
         if (!failures.isEmpty()) throw new ItemsFailedException();
     }
 
-    private void checkTag(String tag, WorkCounter work, boolean finishCoverage) throws Throwable {
+    private void checkTag(String tag, WorkCounter work, boolean finishCoverage,
+                          @Nullable FeedBoundary sharedTop) throws Throwable {
         LocalFollowRepository local = LocalFollowRepository.getInstance();
         ListUrlBuilder builder = new ListUrlBuilder();
         builder.set(tag);
@@ -789,8 +783,8 @@ public final class LocalUpdateService extends Service {
             throwIfStopRequested();
             String host = effectiveHost;
             CheckpointKey key = followCheckpoint(sourceContext(host), tag);
-            ensureStateProvisional(LocalFollowRepository.SOURCE_FOLLOW, tag, key.querySignature, key);
-            FeedBoundary previous = SubscriptionRepository.getInstance().readCheckpoint(key).current;
+            FeedBoundary previous = local.ensureScanStart(LocalFollowRepository.SOURCE_FOLLOW,
+                    tag, key.querySignature, key).current;
             FollowTagScan scan = FollowTagScan.read(withHost(builder.build(true), host), previous,
                     finishCoverage || local.hasFollowGap(key), requested -> {
                         GalleryListParser.Result page = fetchPage(requested, ListUrlBuilder.MODE_TAG);
@@ -798,11 +792,12 @@ public final class LocalUpdateService extends Service {
                         return new UnifiedGlobalScan.Page(page.galleryInfoList,
                                 resolveNext(requested, page.nextHref), !host.equals(effectiveHost));
                     }, this::throwIfStopRequested);
-            if (scan == null) continue;
+            if (scan == null) {
+                sharedTop = null;
+                continue;
+            }
             throwIfStopRequested();
-            if (scan.galleries.isEmpty()) local.finishEmptyFollow(key);
-            else local.commitPage(LocalFollowRepository.SOURCE_FOLLOW, tag, key.querySignature,
-                    key, scan.galleries, false, scan.covered);
+            local.commitFollowScan(key, scan, sharedTop);
             return;
         }
     }
@@ -842,30 +837,9 @@ public final class LocalUpdateService extends Service {
             String key = Long.toString(work.search.id);
             CheckpointKey checkpoint =
                     bookmarkCheckpoint(contextKey, key, work.policy.signature);
-            ensureStateProvisional(LocalFollowRepository.SOURCE_BOOKMARK, key,
-                    work.policy.signature, checkpoint);
-            checkpoints.put(work.search.id,
-                    SubscriptionRepository.getInstance().readCheckpoint(checkpoint));
+            checkpoints.put(work.search.id, LocalFollowRepository.getInstance().ensureScanStart(
+                    LocalFollowRepository.SOURCE_BOOKMARK, key, work.policy.signature, checkpoint));
         }
-    }
-
-    private static List<GlobalBookmark> selectGloballyCovered(
-            List<GlobalBookmark> jobs, Map<Long, FeedCheckpoint> checkpoints,
-            FeedBoundary globalCursor, List<QuickSearch> bridgeFallback) {
-        if (globalCursor == null || globalCursor.isEmpty()) {
-            return jobs;
-        }
-        List<GlobalBookmark> covered = new ArrayList<>();
-        for (GlobalBookmark work : jobs) {
-            FeedCheckpoint checkpoint = checkpoints.get(work.search.id);
-            if (checkpoint != null && GlobalScanPolicy.requiresItemBridge(
-                    checkpoint.current, globalCursor)) {
-                bridgeFallback.add(work.search);
-            } else {
-                covered.add(work);
-            }
-        }
-        return covered;
     }
 
     private void runBookmarkQueue(List<QuickSearch> jobs, int startIndex) throws Throwable {
@@ -922,10 +896,8 @@ public final class LocalUpdateService extends Service {
             if (accumulator == null) {
                 checkpoint = bookmarkCheckpoint(
                         sourceContext(effectiveHost), key, policy.signature);
-                ensureStateProvisional(LocalFollowRepository.SOURCE_BOOKMARK, key,
-                        policy.signature, checkpoint);
-                FeedCheckpoint old = SubscriptionRepository.getInstance()
-                        .readCheckpoint(checkpoint);
+                FeedCheckpoint old = local.ensureScanStart(LocalFollowRepository.SOURCE_BOOKMARK,
+                        key, policy.signature, checkpoint);
                 accumulator = new BookmarkScanAccumulator(old.current);
             }
             String next = resolveNext(withHost(requestedUrl, effectiveHost), page.nextHref);
@@ -1042,11 +1014,6 @@ public final class LocalUpdateService extends Service {
             String context, String key, String signature) {
         return new CheckpointKey(context, LocalFollowRepository.CHECKPOINT_BOOKMARK,
                 key, signature);
-    }
-
-    private static void ensureStateProvisional(String sourceType, String sourceKey,
-                                               String signature, CheckpointKey checkpoint) {
-        LocalFollowRepository.getInstance().ensureScanStart(sourceType, sourceKey, signature, checkpoint);
     }
 
     private static String resolveNext(String current, String href) {

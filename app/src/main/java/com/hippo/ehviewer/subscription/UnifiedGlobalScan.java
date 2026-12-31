@@ -26,8 +26,18 @@ final class UnifiedGlobalScan {
     private boolean reachedEnd;
 
     boolean coversFollow(FeedBoundary item) {
-        return followCovered && (!GlobalScanPolicy.requiresItemBridge(item, followCursor)
-                || reachedEnd || oldestTime < item.time);
+        return coversItem(item, followCovered);
+    }
+
+    boolean coversBookmark(FeedBoundary item) {
+        return coversItem(item, bookmarkCovered);
+    }
+
+    // A capped shared scan can still fully cover newer items. Finish the whole cutoff second.
+    private boolean coversItem(FeedBoundary item, boolean sourceCovered) {
+        if (pages == 0 || (!reachedEnd && oldestTime >= top.time)) return false;
+        if (item == null || item.isEmpty()) return sourceCovered;
+        return reachedEnd || oldestTime < item.time;
     }
 
     UnifiedGlobalScan(List<String> tags, Map<Long, BookmarkGlobalMatcher> matchers,
@@ -102,17 +112,13 @@ final class UnifiedGlobalScan {
         // Merge the complete newest second, even when it spans multiple pages.
         top = LocalBaselineResetPolicy.newer(top, LocalFollowRepository.boundaryOf(items));
         for (GalleryInfo gallery : items) {
-            Set<String> tags = new HashSet<>();
-            if (gallery.simpleTags != null) {
-                for (String tag : gallery.simpleTags) {
-                    tags.add(SubscriptionRepository.normalizeTagName(tag));
-                }
-            }
-            for (Map.Entry<String, List<GalleryInfo>> entry : follows.entrySet()) {
-                if (tags.contains(entry.getKey())) entry.getValue().add(gallery);
+            Set<String> tags = BookmarkGlobalMatcher.normalizedTags(gallery);
+            for (String tag : tags) {
+                List<GalleryInfo> matches = follows.get(tag);
+                if (matches != null) matches.add(gallery);
             }
             for (Map.Entry<Long, BookmarkGlobalMatcher> entry : matchers.entrySet()) {
-                if (entry.getValue().matches(gallery)) bookmarks.get(entry.getKey()).add(gallery);
+                if (entry.getValue().matches(gallery, tags)) bookmarks.get(entry.getKey()).add(gallery);
             }
         }
         followCovered |= GlobalScanPolicy.coversCursor(followCursor.isEmpty() ? top : followCursor,

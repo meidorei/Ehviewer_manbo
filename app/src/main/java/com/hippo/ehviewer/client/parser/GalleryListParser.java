@@ -28,12 +28,10 @@ import com.hippo.ehviewer.client.data.GalleryInfo;
 import com.hippo.ehviewer.client.data.GalleryTagGroup;
 import com.hippo.ehviewer.client.exception.ParseException;
 import com.hippo.ehviewer.subscription.FeedBoundary;
-import com.hippo.util.ExceptionUtils;
 import com.hippo.util.JsoupUtils;
 import com.hippo.lib.yorozuya.NumberUtils;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -53,8 +51,8 @@ public class GalleryListParser {
     private static final Pattern PATTERN_THUMB_SIZE = Pattern.compile("height:(\\d+)px;width:(\\d+)px");
     private static final Pattern PATTERN_FAVORITE_SLOT = Pattern.compile("background-color:rgba\\((\\d+),(\\d+),(\\d+),");
     private static final Pattern PATTERN_PAGES = Pattern.compile("(\\d+) page");
-    private static final Pattern PATTERN_NEXT_PAGE = Pattern.compile("page=(\\d+)");
-    private static final Pattern PATTERN_NEXT_EX_PAGE = Pattern.compile("next=(\\d+)");
+    private static final Pattern PATTERN_NEXT_PAGE = Pattern.compile("(?:^|[?&])page=(\\d+)(?:&|$)");
+    private static final Pattern PATTERN_NEXT_EX_PAGE = Pattern.compile("[?&]next=\\d+(?:&|$)");
     private static final Pattern PATTERN_RESULT_COUNT_PAGE = Pattern.compile("Found .* results");
 
     private static final String[][] FAVORITE_SLOT_RGB = new String[][]{
@@ -82,85 +80,78 @@ public class GalleryListParser {
         public boolean noWatchedTags;
         public FeedTimestampSupplement.Result feedTimestamps;
         public List<GalleryInfo> galleryInfoList = new ArrayList<>();
-    }
+        private boolean confirmedEmpty;
 
-    private static int parsePages(Document d, String body) throws ParseException {
-        try {
-            Elements es = d.getElementsByClass("ptt").first().child(0).child(0).children();
-            return Integer.parseInt(es.get(es.size() - 2).text().trim());
-        } catch (Throwable e) {
-            ExceptionUtils.throwIfFatal(e);
-            throw new ParseException("Can't parse gallery list pages", body);
+        /** Local filters can hide every row of a non-empty server response. */
+        public boolean hasFeedResult() {
+            return confirmedEmpty || !galleryInfoList.isEmpty();
         }
     }
 
     public static Result parse(@NonNull String body, int mode) throws Exception {
-        Document d;
-        try {
-            d = Jsoup.parse(body);
-            return parse(d, body, mode);
-        } catch (Throwable ignored) {
-            return new Result();
-        }
+        return parse(Jsoup.parse(body), body, mode);
     }
 
     /** Update scans may commit a checkpoint, so only a recognized empty result is safe. */
     public static Result parseForUpdate(@NonNull String body, int mode) throws Exception {
-        Document document = Jsoup.parse(body);
-        if (document.getElementsByClass("glname").isEmpty()) {
-            for (Element paragraph : document.getElementsByTag("p")) {
-                if ("No hits found".equals(paragraph.text())
-                        && document.select("#unext[href]:not([href=''])").isEmpty()) return new Result();
-            }
-            throw new ParseException("Missing gallery list", body);
-        }
-        Result result = parse(document, body, mode, true);
-        if (result.galleryInfoList.isEmpty()) {
-            throw new ParseException("Unrecognized empty gallery list", body);
-        }
-        return result;
+        return parse(Jsoup.parse(body), body, mode, true);
     }
 
-    public static Result parse(@NonNull Document d,@NonNull String body, int mode) throws Exception {
+    private static String navHref(Element nav, String id) {
+        Element link = nav.getElementById(id);
+        return link == null ? "" : link.attr("href").trim();
+    }
+
+    public static Result parse(@NonNull Document d, @NonNull String body, int mode) throws Exception {
         return parse(d, body, mode, false);
     }
 
     private static Result parse(Document d, String body, int mode, boolean update) throws Exception {
         Result result = new Result();
+        Element ptt = d.getElementsByClass("ptt").first();
+        Element searchNav = d.getElementsByClass("searchnav").first();
+        for (Element paragraph : d.getElementsByTag("p")) {
+            String message = paragraph.text();
+            if ("No hits found".equals(message)) {
+                if (!d.getElementsByClass("glname").isEmpty() || ptt != null
+                        || !d.select("#unext[href], .searchnav a[href*=next=]").isEmpty()) {
+                    throw new ParseException("Conflicting empty gallery list", body);
+                }
+                result.confirmedEmpty = true;
+                return result;
+            }
+            if (message.startsWith("You do not have any watched tags")) {
+                result.noWatchedTags = true;
+            }
+        }
+        if (!update && result.noWatchedTags && d.getElementsByClass("glname").isEmpty()) return result;
+        Element itg = d.getElementsByClass("itg").first();
+        if (itg == null) throw new ParseException("Missing gallery list", body);
+        if (update && ((ptt != null && searchNav != null)
+                || (searchNav == null && d.getElementById("unext") != null))) {
+            throw new ParseException("Conflicting gallery pagination", body);
+        }
         try {
-            Element ptt = d.getElementsByClass("ptt").first();
-            if (ptt == null) {
-                Element searchNav = d.getElementsByClass("searchnav").first();
+            if (ptt == null && searchNav == null) {
+                result.pages = 1;
+            } else if (ptt == null) {
                 result.pages = -1;
                 result.nextPage = -1;
-
-                assert searchNav != null;
-                Element element = searchNav.getElementById("uFirst");
-                if (element != null) {
-                    result.firstHref = element.attr("href");
-                } else {
-                    result.firstHref = "";
-                }
-                element = searchNav.getElementById("uprev");
-                if (element != null) {
-                    result.prevHref = element.attr("href");
-                } else {
-                    result.prevHref = "";
-                }
-                element = searchNav.getElementById("unext");
-                if (element != null) {
-                    result.nextHref = element.attr("href");
-                } else {
-                    result.nextHref = "";
-                }
-                element = searchNav.getElementById("ulast");
-                if (element != null) {
-                    result.lastHref = element.attr("href");
-                } else {
-                    result.lastHref = "";
+                result.firstHref = navHref(searchNav, "uFirst");
+                result.prevHref = navHref(searchNav, "uprev");
+                result.nextHref = navHref(searchNav, "unext");
+                result.lastHref = navHref(searchNav, "ulast");
+                Element next = searchNav.getElementById("unext");
+                if (update && result.nextHref.isEmpty()) {
+                    if ((next != null && next.tagName().equals("a"))
+                            || !searchNav.select("a[href*=next=], a[rel=next]").isEmpty()) {
+                        throw new ParseException("Missing next gallery link", body);
+                    }
+                } else if (update && !PATTERN_NEXT_EX_PAGE.matcher(result.nextHref).find()) {
+                    throw new ParseException("Invalid cursor link", body);
                 }
 
-                element = d.getElementsByClass("searchtext").first();
+                Element element = d.getElementsByClass("searchtext").first();
 
                 if (element != null) {
                     String text = element.text();
@@ -197,42 +188,29 @@ public class GalleryListParser {
             } else {
                 Elements es = ptt.child(0).child(0).children();
                 result.pages = Integer.parseInt(es.get(es.size() - 2).text().trim());
-                Element e = es.get(es.size() - 1);
-                if (e != null) {
-                    e = e.children().first();
-                    if (e != null) {
-                        String href = e.attr("href");
-                        Matcher matcher = PATTERN_NEXT_PAGE.matcher(href);
-                        if (matcher.find()) {
-                            if (update) result.nextHref = href;
-                            result.nextPage = NumberUtils.parseIntSafely(matcher.group(1), 0);
-                        }
+                Element next = es.last().selectFirst("a");
+                if (next != null) {
+                    String href = next.attr("href").trim();
+                    Matcher matcher = PATTERN_NEXT_PAGE.matcher(href);
+                    if (matcher.find()) {
+                        if (update) result.nextHref = href;
+                        result.nextPage = Integer.parseInt(matcher.group(1));
+                    } else if (update) {
+                        throw new ParseException("Invalid next gallery link", body);
                     }
+                } else if (update && !es.last().hasClass("ptdd") && !es.get(es.size() - 2).hasClass("ptds")) {
+                    throw new ParseException("Missing last-page indicator", body);
                 }
             }
-        } catch (Throwable e) {
-            ExceptionUtils.throwIfFatal(e);
-            if (update && (!d.getElementsByClass("ptt").isEmpty()
-                    || !d.getElementsByClass("searchnav").isEmpty())) {
-                throw new ParseException("Invalid gallery pagination", body, e);
-            }
-            result.noWatchedTags = body.contains("<p>You do not have any watched tags");
-            if (body.contains("No hits found</p>")) {
-                result.pages = 0;
-                //noinspection unchecked
-                result.galleryInfoList = Collections.EMPTY_LIST;
-                return result;
-            } else if (d.getElementsByClass("ptt").isEmpty()) {
-                result.pages = 1;
-            } else {
-                result.pages = Integer.MAX_VALUE;
-            }
+        } catch (ParseException e) {
+            throw e;
+        } catch (RuntimeException e) {
+            if (update) throw new ParseException("Invalid gallery pagination", body, e);
+            result.pages = ptt == null ? 1 : Integer.MAX_VALUE;
         }
 
         try {
-            Element itg = d.getElementsByClass("itg").first();
             if (update) {
-                if (itg == null) throw new ParseException("Missing gallery list", body);
                 Set<Long> seen = new HashSet<>();
                 for (Element name : itg.getElementsByClass("glname")) {
                     GalleryDetailUrlParser.Result id = galleryId(name);
@@ -243,10 +221,10 @@ public class GalleryListParser {
                     gallery.token = id.token;
                     result.galleryInfoList.add(gallery);
                 }
+                if (result.galleryInfoList.isEmpty()) throw new ParseException("No gallery", body);
                 return result;
             }
             Elements es;
-            assert itg != null;
             if ("table".equalsIgnoreCase(itg.tagName())) {
                 es = itg.child(0).children();
             } else {
@@ -269,13 +247,12 @@ public class GalleryListParser {
                 } catch (IndexOutOfBoundsException e) {
                     throw new ParseException("No gallery", body);
                 }
-//                throw new ParseException("No gallery", body);
             }
             result.galleryInfoList = list;
-        } catch (Throwable e) {
-            ExceptionUtils.throwIfFatal(e);
-            e.printStackTrace();
-            throw new ParseException("Can't parse gallery list", body);
+        } catch (ParseException e) {
+            throw e;
+        } catch (RuntimeException e) {
+            throw new ParseException("Can't parse gallery list", body, e);
         }
 
         return result;

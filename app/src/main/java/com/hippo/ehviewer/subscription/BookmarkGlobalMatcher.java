@@ -18,6 +18,9 @@ import java.util.Set;
 public final class BookmarkGlobalMatcher {
     public static Result compile(QuickSearch search) {
         if (search == null) return Result.fallback(FallbackReason.INVALID_BOOKMARK);
+        if (search.advanceSearch != -1 && (search.advanceSearch & ~ListUrlBuilder.DEFAULT_ADVANCE) != 0) {
+            return Result.fallback(FallbackReason.UNSUPPORTED_FIELD);
+        }
         List<String> positiveTags = new ArrayList<>();
         List<String> negativeTags = new ArrayList<>();
         List<String> uploaders = new ArrayList<>();
@@ -74,7 +77,17 @@ public final class BookmarkGlobalMatcher {
     }
 
     public boolean matches(GalleryInfo gallery) {
-        if (gallery == null) return false;
+        return gallery != null && matches(gallery, normalizedTags(gallery));
+    }
+
+    static Set<String> normalizedTags(GalleryInfo gallery) {
+        if (gallery.simpleTags == null) return Collections.emptySet();
+        Set<String> tags = new HashSet<>();
+        for (String raw : gallery.simpleTags) tags.add(SubscriptionRepository.normalizeTagName(raw));
+        return tags;
+    }
+
+    boolean matches(GalleryInfo gallery, Set<String> tags) {
         if (categories != EhUtils.NONE
                 && (categories == 0 || (gallery.category & categories) == 0)) {
             return false;
@@ -89,10 +102,6 @@ public final class BookmarkGlobalMatcher {
         }
         if (!positiveTags.isEmpty() || !negativeTags.isEmpty()) {
             if (gallery.simpleTags == null) return false;
-            Set<String> tags = new HashSet<>();
-            for (String raw : gallery.simpleTags) {
-                tags.add(SubscriptionRepository.normalizeTagName(raw));
-            }
             if (!tags.containsAll(positiveTags)) return false;
             for (String tag : negativeTags) {
                 if (tags.contains(tag)) return false;

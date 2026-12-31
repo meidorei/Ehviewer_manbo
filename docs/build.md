@@ -20,9 +20,9 @@
 | Debug applicationId | `com.ehviewer.manbo.debug` |
 | versionName / Debug versionCode | 176 / 176 |
 | Release applicationId / versionCode | `com.ehviewer.manbo` / 112（仅配置参考） |
-| GreenDAO schema | 17 |
+| GreenDAO schema | 18 |
 
-[v176 构建记录](../说明.md#2026-12-23-构建-debug-v176)列出了当次验证范围。历史版本在[变更记录](../说明.md)中按日期查找。编译输出会被后续构建覆盖，交付前重新核验实际文件。
+2026-12-31 源码数据库升级至 schema 18，应用版本未变，未组装新 APK。[v176 构建记录](../说明.md#2026-12-23-构建-debug-v176)列出了当次验证范围。历史版本在[变更记录](../说明.md)中按日期查找。编译输出会被后续构建覆盖，交付前重新核验实际文件。
 
 Google Services 和 Crashlytics 插件仅在 `app/google-services.json` 存在时启用。Firebase 依赖仍在构建文件中声明，不能仅凭缺少配置文件判断分析功能是否禁用。
 

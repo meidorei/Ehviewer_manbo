@@ -54,7 +54,7 @@
 
 ## 数据库与范围
 
-当前 [DaoMaster.java](../app/src/main/java/com/hippo/ehviewer/dao/DaoMaster.java) 的 `SCHEMA_VERSION = 17`。新建库从 `DaoMaster.createAllTables()` 进入。存量升级由 `EhDB.DBOpenHelper.onUpgrade()` 调用 `upgradeDB()`，按旧版本连续执行后续分支。导入旧备份也复用这个升级入口。
+当前 [DaoMaster.java](../app/src/main/java/com/hippo/ehviewer/dao/DaoMaster.java) 的 `SCHEMA_VERSION = 18`。新建库从 `DaoMaster.createAllTables()` 进入。存量升级由 `EhDB.DBOpenHelper.onUpgrade()` 调用 `upgradeDB()`，按旧版本连续执行后续分支。导入旧备份也复用这个升级入口。
 
 | 表 | 用途 |
 | --- | --- |
@@ -66,9 +66,10 @@
 | `LOCAL_UNREAD_GALLERY` | 各来源未读 GID |
 | `LOCAL_FOLLOW_UPDATES` | 仍有本地追更未读关系的漫画展示资料与首次发现时间 |
 | `LOCAL_FOLLOW_READ` | 当前追更标签已读的 GID，在各站点共享，取消追更时移除 |
+| `LOCAL_BOOKMARK_READ` | 本机书签已读的 GID，按书签 ID 去重，删除书签或更改查询时清理 |
 | `LOCAL_FOLLOW_SCAN_GAP` | 每个账号、站点和标签待补齐的扫描区间，起点保存在原同步 checkpoint |
 | `LOCAL_GLOBAL_CURSOR` | 全局扫描停止位置 |
-| `LOCAL_REFRESH_JOB`、`LOCAL_REFRESH_META` | 任务快照与结果时间 |
+| `LOCAL_REFRESH_JOB`、`LOCAL_REFRESH_META` | 任务快照、结果时间、未读行号与已删书签 ID 上限 |
 | `LOCAL_BASELINE_QUEUE` | 自动基线队列 |
 | `READING_QUEUE` | 最近阅读及进度 |
 | `SUBSCRIPTION_TAG_CACHE`、`SUBSCRIPTION_TAG_UPDATE_STATE` | 旧服务器聚合扫描数据 |
@@ -92,8 +93,13 @@
 | 14 | [GalleryTagsSchema.java](../app/src/main/java/com/hippo/ehviewer/dao/GalleryTagsSchema.java) | 检查 `Gallery_Tags` 是否已有 `LOCATION`，兼容已有该列的备份 |
 | 15、16 | `SubscriptionSchema.upgradeToV15()`、`upgradeToV16()` | 先建追更更新卡片表，再按有效未读关系重建卡片、索引、触发器和角标 |
 | 17 | `SubscriptionSchema.upgradeToV17` | 处理孤立关系、跨站已读、旧缺口、非中文语言进度及可恢复精确数的书签。验证失败回滚后能重试 |
+| 18 | `SubscriptionSchema.upgradeToV18()` | 在同一事务中建书签已读表和跳过已读 GID 的触发器，保留原未读、检查记录和进度。可重复执行 |
 
 `LOCAL_REFRESH_META` 的 `resume_queue_signature` 保存逐项任务的队列签名，用来核对暂停前后的来源、成员和顺序。`unread_last_rowid` 保存未读记录分配过的最大行号，避免删除后的行号被新作品复用。两者随各自的任务或未读事务写入，不随数据库备份迁移。旧库没有这些键时，首次恢复从头复查，新增行号从已有记录与当前毫秒时间的较大值之后分配。
+
+书签删除和状态清理在同一事务执行。`LOCAL_REFRESH_META.bookmark_deleted_id` 记录已删除的最大书签 ID。新增、批量添加与导入都从现存和已删 ID 的最大值向后分配，防止旧请求命中新书签。写入同步、基线、检查状态或打开结果前，先在事务内核对 `QUICK_SEARCH` 中的 ID 与查询签名。重命名保留原签名。
+
+schema 18 只记录升级后清除的书签未读关系。旧版本已清除的 GID 无法重建，首次补查另一站点时可能重新出现。既有站点的进度保留。书签已读记录和已删 ID 上限均留在本机。
 
 ## 数据库导出与导入
 

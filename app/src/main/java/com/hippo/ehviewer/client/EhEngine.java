@@ -302,6 +302,12 @@ public class EhEngine {
             headers = response.headers();
             assert response.body() != null;
             body = response.body().string();
+            if (!response.isSuccessful()) throw new StatusCodeException(code);
+            if (code == 200 && url.equals("https://exhentai.org/") && body.isEmpty()) {
+                result = new GalleryListParser.Result();
+                result.customErrorString = GetText.getString(R.string.error_igneous_wrong);
+                return result;
+            }
             result = GalleryListParser.parse(body, mode);
         } catch (Throwable e) {
             ExceptionUtils.throwIfFatal(e);
@@ -313,9 +319,6 @@ public class EhEngine {
         completeBookmarkTags(task, okHttpClient, result.galleryInfoList, url, completeBookmarkTags);
         result.feedTimestamps = FeedTimestampSupplement.fill(feedTimestamps, result.galleryInfoList,
                 missing -> fillGalleryListByApi(task, okHttpClient, missing, url));
-        if (code == 200 && url.equals("https://exhentai.org/") && body.isEmpty()) {
-            result.customErrorString = GetText.getString(R.string.error_igneous_wrong);
-        }
 
         return result;
     }

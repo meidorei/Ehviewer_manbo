@@ -3,6 +3,8 @@ package com.hippo.ehviewer.subscription;
 import com.hippo.ehviewer.EhDB;
 import com.hippo.ehviewer.client.data.GalleryInfo;
 import com.hippo.ehviewer.client.data.ListUrlBuilder;
+import com.hippo.ehviewer.dao.QuickSearch;
+import com.hippo.ehviewer.dao.QuickSearchDao;
 import java.util.*;
 
 /** Replays the seven v173 failures with the production repositories, SQL and paging policies. */
@@ -10,6 +12,7 @@ public final class FollowRegression {
     private static final String FOLLOW = LocalFollowRepository.SOURCE_FOLLOW;
     private static final String BOOKMARK = LocalFollowRepository.SOURCE_BOOKMARK;
     private static final String SIG = LocalFollowRepository.FIXED_CHINESE_SIGNATURE;
+    private static final String BOOKMARK_SIG = signature("artist:example");
     private final LocalFollowRepository local = LocalFollowRepository.getInstance();
     private final LocalFollowUpdatesRepository updates = LocalFollowUpdatesRepository.getInstance();
     private final SubscriptionRepository sync = SubscriptionRepository.getInstance();
@@ -19,6 +22,18 @@ public final class FollowRegression {
         db = database;
         EhDB.database = db;
         SubscriptionSchema.createTables(db);
+        QuickSearchDao.createTable(db, true);
+        for (long id : new long[]{51, 52, 71}) addBookmark(id);
+    }
+
+    private static String signature(String query) {
+        return BookmarkUpdatePolicy.querySignature(new QuickSearch(1L, null, ListUrlBuilder.MODE_NORMAL,
+                -1, query, -1, -1, -1, -1, 0));
+    }
+
+    private void addBookmark(long id) {
+        db.execSQL("INSERT INTO QUICK_SEARCH(_id,MODE,CATEGORY,KEYWORD,ADVANCE_SEARCH,MIN_RATING,PAGE_FROM,PAGE_TO,TIME) " +
+                "VALUES(?,0,-1,'artist:example',-1,-1,-1,-1,0)", new Object[]{id});
     }
 
     private static void equal(Object expected, Object actual) {
@@ -36,7 +51,7 @@ public final class FollowRegression {
     }
 
     private static CheckpointKey bookmark(String id) {
-        return new CheckpointKey("ex", LocalFollowRepository.CHECKPOINT_BOOKMARK, id, SIG);
+        return new CheckpointKey("ex", LocalFollowRepository.CHECKPOINT_BOOKMARK, id, BOOKMARK_SIG);
     }
 
     private static FeedBoundary top(long time, long gid) { return new FeedBoundary(time, Set.of(gid)); }
@@ -99,15 +114,154 @@ public final class FollowRegression {
         for (int i = 21; i > 0; i--) all.add(gallery(i + 1, 100 + i));
         for (String id : List.of("51", "52")) {
             sync.establishCheckpoint(bookmark(id), top(100, 1));
-            local.commitGlobalScan(BOOKMARK, id, SIG, bookmark(id), top(121, 22), all);
-            equal("20+", local.readState(BOOKMARK, id, SIG).displayCount());
+            local.commitGlobalScan(BOOKMARK, id, BOOKMARK_SIG, bookmark(id), top(121, 22), all);
+            equal("20+", local.readState(BOOKMARK, id, BOOKMARK_SIG).displayCount());
             equal(21L, count(BOOKMARK, id));
         }
-        local.completeSuccessfulOpen(BOOKMARK, "51", SIG, top(121, 22), local.captureUnreadSnapshot(BOOKMARK, "51"));
+        local.completeSuccessfulOpen(BOOKMARK, "51", BOOKMARK_SIG, top(121, 22), local.captureUnreadSnapshot(BOOKMARK, "51"));
         equal(0L, count(BOOKMARK, "52"));
-        equal("0", local.readState(BOOKMARK, "52", SIG).displayCount());
-        local.commitGlobalScan(BOOKMARK, "52", SIG, bookmark("52"), top(122, 23), List.of(gallery(23, 122)));
-        equal("1", local.readState(BOOKMARK, "52", SIG).displayCount());
+        equal(42L, db.scalar("SELECT COUNT(*) FROM LOCAL_BOOKMARK_READ"));
+        var badges = local.readBookmarkStates(Map.of("51", "wrong", "52", BOOKMARK_SIG));
+        equal(false, badges.containsKey("51"));
+        equal("0", badges.get("52").displayCount());
+        equal("0", local.readState(BOOKMARK, "52", BOOKMARK_SIG).displayCount());
+        local.commitGlobalScan(BOOKMARK, "52", BOOKMARK_SIG, bookmark("52"), top(122, 23), List.of(gallery(23, 122)));
+        equal("1", local.readState(BOOKMARK, "52", BOOKMARK_SIG).displayCount());
+    }
+
+    private void bookmarkAcrossSites() {
+        var e = new CheckpointKey("e", LocalFollowRepository.CHECKPOINT_BOOKMARK, "51", BOOKMARK_SIG);
+        var ex = bookmark("51");
+        LocalBaselineQueue.enqueue("batch", BOOKMARK, "51", BOOKMARK_SIG, LocalBaselineQueue.METHOD_BOOKMARK, 100_000);
+        local.ensureScanStart(BOOKMARK, "51", BOOKMARK_SIG, e);
+        local.commitGlobalScan(BOOKMARK, "51", BOOKMARK_SIG, e, top(300, 1), List.of(gallery(1, 300)));
+        long snapshot = local.captureUnreadSnapshot(BOOKMARK, "51");
+        local.commitGlobalScan(BOOKMARK, "51", BOOKMARK_SIG, e, top(310, 3), List.of(gallery(3, 310)));
+        local.completeSuccessfulOpen(BOOKMARK, "51", BOOKMARK_SIG, top(300, 1), snapshot);
+        equal(1L, count(BOOKMARK, "51"));
+        equal(1L, db.scalar("SELECT COUNT(*) FROM LOCAL_BOOKMARK_READ WHERE SOURCE_KEY='51' AND GID=1"));
+        local.ensureScanStart(BOOKMARK, "51", BOOKMARK_SIG, ex);
+        equal(101L, sync.readCheckpoint(ex).current.time);
+        local.commitGlobalScan(BOOKMARK, "51", BOOKMARK_SIG, ex, top(310, 3),
+                List.of(gallery(3, 310), gallery(1, 300), gallery(2, 200), gallery(4, 100)));
+        equal(2L, count(BOOKMARK, "51"));
+        equal(2L, db.scalar("SELECT COUNT(*) FROM LOCAL_UNREAD_GALLERY WHERE SOURCE_KEY='51' AND GID IN (2,3)"));
+        equal(310L, sync.readCheckpoint(e).current.time);
+        // A legacy bookmark with no queue row must not use the other site's check time.
+        sync.establishCheckpoint(bookmark("52"), top(200, 42));
+        var legacy = new CheckpointKey("e", LocalFollowRepository.CHECKPOINT_BOOKMARK, "52", BOOKMARK_SIG);
+        local.ensureScanStart(BOOKMARK, "52", BOOKMARK_SIG, legacy);
+        equal(200L, sync.readCheckpoint(legacy).current.time);
+    }
+
+    private void staleBookmark() {
+        var old = bookmark("71");
+        sync.establishCheckpoint(old, top(100, 1));
+        local.commitGlobalScan(BOOKMARK, "71", BOOKMARK_SIG, old, top(110, 2), List.of(gallery(2, 110)));
+        local.completeSuccessfulOpen(BOOKMARK, "71", BOOKMARK_SIG, FeedBoundary.EMPTY,
+                local.captureUnreadSnapshot(BOOKMARK, "71"));
+        db.execSQL("UPDATE QUICK_SEARCH SET KEYWORD='artist:new' WHERE _id=71");
+        String current = signature("artist:new");
+        local.prepareBookmarkSignature("71", current);
+        equal(0L, db.scalar("SELECT COUNT(*) FROM LOCAL_BOOKMARK_READ WHERE SOURCE_KEY='71'"));
+        var key = new CheckpointKey("ex", LocalFollowRepository.CHECKPOINT_BOOKMARK, "71", current);
+        local.establishBaseline(BOOKMARK, "71", current, key, top(100, 1));
+        local.commitGlobalScan(BOOKMARK, "71", current, key, top(200, 2), List.of(gallery(2, 200)));
+        local.prepareBookmarkSignature("71", BOOKMARK_SIG);
+        local.establishBaseline(BOOKMARK, "71", BOOKMARK_SIG, old, top(210, 3));
+        local.commitGlobalScan(BOOKMARK, "71", BOOKMARK_SIG, old, top(220, 4), List.of(gallery(4, 220)));
+        local.completeSuccessfulOpen(BOOKMARK, "71", BOOKMARK_SIG, top(220, 4), Long.MAX_VALUE);
+        local.markError(BOOKMARK, "71", BOOKMARK_SIG, "late");
+        equal(1L, count(BOOKMARK, "71"));
+        equal(200L, sync.readCheckpoint(key).current.time);
+        equal(0L, sync.readCheckpoint(old).current.time);
+        equal(1L, db.scalar("SELECT COUNT(*) FROM LOCAL_UPDATE_STATE WHERE SOURCE_KEY='71'"));
+        db.execSQL("DELETE FROM QUICK_SEARCH WHERE _id=71");
+        local.deleteBookmarkState(db, 71);
+        long replacement = LocalFollowRepository.nextBookmarkId(db);
+        equal(true, replacement > 71);
+        addBookmark(replacement);
+        local.establishBaseline(BOOKMARK, "71", current, key, top(220, 4));
+        local.commitGlobalScan(BOOKMARK, "71", current, key, top(230, 5), List.of(gallery(5, 230)));
+        local.markCheckedWithoutChanges(BOOKMARK, "71", current);
+        equal(0L, db.scalar("SELECT COUNT(*) FROM LOCAL_UPDATE_STATE WHERE SOURCE_KEY='71'"));
+        equal(0L, db.scalar("SELECT COUNT(*) FROM FEED_CHECKPOINT WHERE SOURCE_KEY='71'"));
+        equal(0L, count(BOOKMARK, "71"));
+    }
+
+    private void quietFollow() throws Throwable {
+        String tag = "artist:quiet";
+        enroll(tag, 90_000);
+        var key = follow(tag, "e");
+        sync.establishCheckpoint(key, top(100, 1));
+        FollowTagScan quiet = FollowTagScan.read("p", top(100, 1), true,
+                url -> new UnifiedGlobalScan.Page(List.of(gallery(1, 100)), null, false), () -> {});
+        local.commitFollowScan(key, quiet, top(300, 7));
+        equal(300L, sync.readCheckpoint(key).current.time);
+        UnifiedGlobalScan next = new UnifiedGlobalScan(List.of(tag), Map.of(), top(300, 7), FeedBoundary.EMPTY);
+        next.addPage(List.of(gallery(8, 400), gallery(6, 299)), true);
+        equal(true, next.coversFollow(sync.readCheckpoint(key).current));
+        var empty = FollowTagScan.read("p", top(300, 7), true,
+                url -> new UnifiedGlobalScan.Page(List.of(), null, false), () -> {});
+        local.commitFollowScan(key, empty, next.top);
+        equal(400L, sync.readCheckpoint(key).current.time);
+        equal(0L, count(FOLLOW, tag));
+        var partial = FollowTagScan.read("p", next.top, false,
+                url -> new UnifiedGlobalScan.Page(List.of(gallery(9, 500)), "p2", false), () -> {});
+        local.commitFollowScan(key, partial, top(600, 10));
+        equal(400L, sync.readCheckpoint(key).current.time);
+        equal(true, local.hasFollowGap(key));
+        equal("1", local.readFollowStates().get(tag).displayCount());
+    }
+
+    private void migrateBookmarks() {
+        db.execSQL("DROP TRIGGER LOCAL_BOOKMARK_SKIP_READ");
+        db.execSQL("DROP TABLE LOCAL_BOOKMARK_READ");
+        db.execSQL("INSERT INTO LOCAL_UNREAD_GALLERY VALUES('QUICK_SEARCH','51',7,123)");
+        sync.establishCheckpoint(bookmark("51"), top(100, 7));
+        // Fail the second DDL statement, then confirm the first was rolled back.
+        db.execSQL("ALTER TABLE LOCAL_UNREAD_GALLERY RENAME TO HELD_UNREAD");
+        try {
+            SubscriptionSchema.upgradeToV18(db);
+            throw new AssertionError("expected missing unread table");
+        } catch (IllegalStateException expected) {
+            if (!expected.getMessage().contains("no such table")) throw expected;
+        }
+        equal(0L, db.scalar("SELECT COUNT(*) FROM sqlite_master WHERE name='LOCAL_BOOKMARK_READ'"));
+        db.execSQL("ALTER TABLE HELD_UNREAD RENAME TO LOCAL_UNREAD_GALLERY");
+        SubscriptionSchema.upgradeToV18(db);
+        SubscriptionSchema.upgradeToV18(db);
+        equal(1L, count(BOOKMARK, "51"));
+        equal(100L, sync.readCheckpoint(bookmark("51")).current.time);
+        local.completeSuccessfulOpen(BOOKMARK, "51", BOOKMARK_SIG, FeedBoundary.EMPTY, Long.MAX_VALUE);
+        db.execSQL("INSERT OR IGNORE INTO LOCAL_UNREAD_GALLERY VALUES('QUICK_SEARCH','51',7,456)");
+        db.execSQL("INSERT OR IGNORE INTO LOCAL_UNREAD_GALLERY VALUES('QUICK_SEARCH','52',7,456)");
+        equal(0L, count(BOOKMARK, "51"));
+        equal(1L, count(BOOKMARK, "52"));
+    }
+
+    private void bookmarkClearRollback() {
+        for (String key : List.of("51", "52")) {
+            sync.establishCheckpoint(bookmark(key), top(100, 1));
+            local.commitGlobalScan(BOOKMARK, key, BOOKMARK_SIG, bookmark(key), top(200, 7), List.of(gallery(7, 200)));
+        }
+        db.execSQL("CREATE TRIGGER fail_clear BEFORE DELETE ON LOCAL_UNREAD_GALLERY " +
+                "WHEN OLD.SOURCE_KEY='52' BEGIN SELECT RAISE(ABORT,'fail clear'); END");
+        try {
+            local.completeSuccessfulOpen(BOOKMARK, "51", BOOKMARK_SIG, top(200, 7), Long.MAX_VALUE);
+            throw new AssertionError("expected failed clear");
+        } catch (IllegalStateException expected) {
+            if (!expected.getMessage().contains("fail clear")) throw expected;
+        }
+        equal(0L, db.scalar("SELECT COUNT(*) FROM LOCAL_BOOKMARK_READ"));
+        equal(0L, local.readOpenBoundary(BOOKMARK, "51", BOOKMARK_SIG).time);
+        equal(1L, count(BOOKMARK, "51"));
+        equal(1L, count(BOOKMARK, "52"));
+        db.execSQL("DROP TRIGGER fail_clear");
+        local.completeSuccessfulOpen(BOOKMARK, "51", BOOKMARK_SIG, top(200, 7), Long.MAX_VALUE);
+        equal(2L, db.scalar("SELECT COUNT(*) FROM LOCAL_BOOKMARK_READ"));
+        equal(0L, count(BOOKMARK, "51"));
+        equal(0L, count(BOOKMARK, "52"));
     }
 
     private void languageScope() {
@@ -174,9 +328,9 @@ public final class FollowRegression {
             page(other, List.of(gallery(2, now - 1200), gallery(1, now - 4000)), true);
             equal(1L, count(FOLLOW, tag));
         }
-        local.writeProvisionalState(BOOKMARK, "71", SIG, 50_000);
-        local.completeSuccessfulOpen(BOOKMARK, "71", SIG, FeedBoundary.EMPTY, 0);
-        equal(50_000L, local.readState(BOOKMARK, "71", SIG).checkedAt);
+        local.writeProvisionalState(BOOKMARK, "71", BOOKMARK_SIG, 50_000);
+        local.completeSuccessfulOpen(BOOKMARK, "71", BOOKMARK_SIG, FeedBoundary.EMPTY, 0);
+        equal(50_000L, local.readState(BOOKMARK, "71", BOOKMARK_SIG).checkedAt);
     }
 
     private void clearAcrossHosts() {
@@ -266,7 +420,7 @@ public final class FollowRegression {
         db.execSQL("UPDATE LOCAL_UPDATE_STATE SET COUNT_STATE='PARTIAL' WHERE SOURCE_KEY=?",
                 new Object[]{missingPrevious});
         sync.establishCheckpoint(bookmark("51"),top(121,22));
-        local.writeState(BOOKMARK,"51",SIG,0,TagUpdateState.State.LOWER_BOUND,"");
+        local.writeState(BOOKMARK,"51",BOOKMARK_SIG,0,TagUpdateState.State.LOWER_BOUND,"");
         db.execSQL("CREATE TRIGGER inject_upgrade_failure BEFORE DELETE ON LOCAL_UNREAD_GALLERY " +
                 "WHEN OLD.SOURCE_KEY='artist:gone' BEGIN SELECT RAISE(ABORT,'migration rollback'); END");
         try {
@@ -286,7 +440,7 @@ public final class FollowRegression {
         equal(100L,sync.readCheckpoint(key).current.time);
         equal(81L, sync.readCheckpoint(first).current.time);
         equal(true, sync.readCheckpoint(first).current.gids.isEmpty());
-        equal("0",local.readState(BOOKMARK,"51",SIG).displayCount());
+        equal("0",local.readState(BOOKMARK,"51",BOOKMARK_SIG).displayCount());
     }
 
     @FunctionalInterface private interface Scenario { void run(FollowRegression test) throws Throwable; }
@@ -302,6 +456,11 @@ public final class FollowRegression {
         scenarios.put("unsubscribe during commit, including re-enrollment", FollowRegression::removalDuringCommit);
         scenarios.put("pagination failure, coauthors and manual reset", FollowRegression::pagingFailureAndReset);
         scenarios.put("v16 migration, rollback and retry", FollowRegression::migration);
+        scenarios.put("bookmark host switch, snapshot and read receipts", FollowRegression::bookmarkAcrossSites);
+        scenarios.put("stale bookmark results and ID reuse", FollowRegression::staleBookmark);
+        scenarios.put("quiet follow, empty fallback and partial coverage", FollowRegression::quietFollow);
+        scenarios.put("v17 bookmark migration, rollback and idempotence", FollowRegression::migrateBookmarks);
+        scenarios.put("shared bookmark clear rollback and retry", FollowRegression::bookmarkClearRollback);
         for (var entry : scenarios.entrySet()) {
             try (SqliteFixture db = new SqliteFixture(args[0], args[1])) {
                 entry.getValue().run(new FollowRegression(db));

@@ -328,6 +328,41 @@ public final class LocalFollowRepository {
         }
     }
 
+    /** Match readState's live follow count, including PARTIAL scans, in a single snapshot. */
+    public Map<String, TagUpdateState> readFollowStates() {
+        Map<String, TagUpdateState> states = new LinkedHashMap<>();
+        try (Cursor c = EhDB.getDatabase().rawQuery(
+                "SELECT f.TAG_NAME,COALESCE(u.n,0),COALESCE(s.CHECKED_AT,0) FROM LOCAL_FOLLOW_TAG f " +
+                        "LEFT JOIN (SELECT SOURCE_KEY,COUNT(*) n FROM LOCAL_UNREAD_GALLERY " +
+                        "WHERE SOURCE_TYPE='LOCAL_FOLLOW' GROUP BY SOURCE_KEY) u ON u.SOURCE_KEY=f.TAG_NAME " +
+                        "LEFT JOIN LOCAL_UPDATE_STATE s ON s.SOURCE_TYPE='LOCAL_FOLLOW' " +
+                        "AND s.SOURCE_KEY=f.TAG_NAME AND s.QUERY_SIGNATURE=? ORDER BY f.TAG_NAME",
+                new String[]{FIXED_CHINESE_SIGNATURE})) {
+            while (c.moveToNext()) {
+                String tag = c.getString(0);
+                states.put(tag, new TagUpdateState(tag, c.getInt(1), TagUpdateState.State.EXACT, c.getLong(2)));
+            }
+        }
+        return states;
+    }
+
+    public Map<String, TagUpdateState> readBookmarkStates(Map<String, String> signatures) {
+        if (signatures.isEmpty()) return Collections.emptyMap();
+        Map<String, TagUpdateState> states = new LinkedHashMap<>();
+        try (Cursor c = EhDB.getDatabase().rawQuery(
+                "SELECT SOURCE_KEY,QUERY_SIGNATURE,COUNT,COUNT_STATE,CHECKED_AT " +
+                        "FROM LOCAL_UPDATE_STATE WHERE SOURCE_TYPE=?", new String[]{SOURCE_BOOKMARK})) {
+            while (c.moveToNext()) {
+                String key = c.getString(0);
+                if (c.getString(1).equals(signatures.get(key))) {
+                    states.put(key, new TagUpdateState(key, c.getInt(2),
+                            TagUpdateState.State.valueOf(c.getString(3)), c.getLong(4)));
+                }
+            }
+        }
+        return states;
+    }
+
     public boolean hasIncompleteFollowScan() {
         try (Cursor cursor = EhDB.getDatabase().rawQuery(
                 "SELECT 1 FROM LOCAL_FOLLOW_SCAN_GAP LIMIT 1", null)) {
@@ -499,6 +534,7 @@ public final class LocalFollowRepository {
         db.beginTransaction();
         try {
             if (SOURCE_FOLLOW.equals(sourceType) && !currentEnrollment(db, sourceKey, null)) return;
+            if (SOURCE_BOOKMARK.equals(sourceType) && !currentBookmark(db, sourceKey, signature)) return;
             if (hasPageTop) {
                 if (SOURCE_FOLLOW.equals(sourceType)) {
                     advanceFollowOpenBoundary(db, sourceKey, signature, pageTop);
@@ -509,28 +545,18 @@ public final class LocalFollowRepository {
                 }
             }
             if (SOURCE_BOOKMARK.equals(sourceType)) {
-                Set<Long> openedGids = readUnreadSnapshotGids(
-                        db, sourceType, sourceKey, unreadSnapshotRowId);
-                Map<String, Set<Long>> unreadByBookmark = readBookmarkUnreadGids(db);
-                Map<String, Integer> remainingByBookmark =
-                        BookmarkUnreadClearPolicy.remainingCounts(
-                                sourceType, openedGids, unreadByBookmark);
-                for (Long gid : openedGids) {
-                    db.execSQL("DELETE FROM LOCAL_UNREAD_GALLERY " +
-                                    "WHERE SOURCE_TYPE=? AND GID=?",
-                            new Object[]{SOURCE_BOOKMARK, gid});
-                }
-                for (Map.Entry<String, Integer> entry : remainingByBookmark.entrySet()) {
-                    if (sourceKey.equals(entry.getKey())) continue;
+                for (String affected : clearSharedBookmarkGids(db, sourceKey, unreadSnapshotRowId)) {
+                    if (sourceKey.equals(affected)) continue;
+                    int count = unreadCount(db, SOURCE_BOOKMARK, affected);
                     BookmarkUpdateRow affectedState = readBookmarkUpdateRow(
-                            db, entry.getKey());
+                            db, affected);
                     FeedBoundary synchronizedTop = affectedState == null
                             ? FeedBoundary.EMPTY
                             : readLatestBookmarkSyncBoundary(
-                                    db, entry.getKey(), affectedState.signature);
+                                    db, affected, affectedState.signature);
                     CheckpointKey openKey = affectedState == null ? null
                             : new CheckpointKey(SHARED_OPEN_ACCOUNT,
-                                    CHECKPOINT_BOOKMARK_OPEN, entry.getKey(),
+                                    CHECKPOINT_BOOKMARK_OPEN, affected,
                                     affectedState.signature);
                     FeedBoundary currentOpen = openKey == null
                             ? FeedBoundary.EMPTY
@@ -538,9 +564,9 @@ public final class LocalFollowRepository {
                                     .readCheckpoint(db, openKey).current;
                     FeedBoundary boundaryToAdvance =
                             BookmarkUnreadClearPolicy.boundaryToAdvance(
-                                    sourceKey, entry.getKey(),
+                                    sourceKey, affected,
                                     affectedState == null ? 0 : affectedState.count,
-                                    entry.getValue(), affectedState == null
+                                    count, affectedState == null
                                             ? TagUpdateState.State.UNKNOWN
                                             : affectedState.state,
                                     currentOpen, synchronizedTop);
@@ -548,7 +574,7 @@ public final class LocalFollowRepository {
                     // particular, a lower-bound state must remain 20+ after shared clearing.
                     db.execSQL("UPDATE LOCAL_UPDATE_STATE SET COUNT=? " +
                                     "WHERE SOURCE_TYPE=? AND SOURCE_KEY=?",
-                            new Object[]{entry.getValue(), SOURCE_BOOKMARK, entry.getKey()});
+                            new Object[]{count, SOURCE_BOOKMARK, affected});
                     if (!boundaryToAdvance.isEmpty()) {
                         SubscriptionRepository.getInstance().advanceCheckpoint(
                                 db, openKey, boundaryToAdvance);
@@ -566,29 +592,23 @@ public final class LocalFollowRepository {
         }
     }
 
-    private static Set<Long> readUnreadSnapshotGids(
-            Database db, String sourceType, String sourceKey, long snapshotRowId) {
-        Set<Long> result = new LinkedHashSet<>();
-        try (Cursor cursor = db.rawQuery(
-                "SELECT GID FROM LOCAL_UNREAD_GALLERY " +
-                        "WHERE SOURCE_TYPE=? AND SOURCE_KEY=? AND rowid<=?",
-                new String[]{sourceType, sourceKey, Long.toString(snapshotRowId)})) {
-            while (cursor.moveToNext()) result.add(cursor.getLong(0));
+    // Materialize only the affected keys. The indexed subquery uses the entry's original snapshot.
+    private static List<String> clearSharedBookmarkGids(Database db, String key, long snapshot) {
+        if (snapshot <= 0) return Collections.emptyList();
+        String where = " WHERE SOURCE_TYPE='QUICK_SEARCH' AND GID IN " +
+                "(SELECT GID FROM LOCAL_UNREAD_GALLERY WHERE SOURCE_TYPE='QUICK_SEARCH' AND SOURCE_KEY=? AND rowid<=?)";
+        List<String> affected = new ArrayList<>();
+        try (Cursor c = db.rawQuery("SELECT DISTINCT SOURCE_KEY FROM LOCAL_UNREAD_GALLERY" + where,
+                new String[]{key, Long.toString(snapshot)})) {
+            while (c.moveToNext()) affected.add(c.getString(0));
         }
-        return result;
-    }
-
-    private static Map<String, Set<Long>> readBookmarkUnreadGids(Database db) {
-        Map<String, Set<Long>> result = new LinkedHashMap<>();
-        try (Cursor cursor = db.rawQuery(
-                "SELECT SOURCE_KEY,GID FROM LOCAL_UNREAD_GALLERY WHERE SOURCE_TYPE=?",
-                new String[]{SOURCE_BOOKMARK})) {
-            while (cursor.moveToNext()) {
-                result.computeIfAbsent(cursor.getString(0), ignored -> new LinkedHashSet<>())
-                        .add(cursor.getLong(1));
-            }
+        if (!affected.isEmpty()) {
+            Object[] args = {key, snapshot};
+            db.execSQL("INSERT OR IGNORE INTO LOCAL_BOOKMARK_READ(SOURCE_KEY,GID) " +
+                    "SELECT SOURCE_KEY,GID FROM LOCAL_UNREAD_GALLERY" + where, args);
+            db.execSQL("DELETE FROM LOCAL_UNREAD_GALLERY" + where, args);
         }
-        return result;
+        return affected;
     }
 
     private static BookmarkUpdateRow readBookmarkUpdateRow(
@@ -634,14 +654,37 @@ public final class LocalFollowRepository {
         }
     }
 
-    public void deleteBookmarkState(long id) {
-        deleteBookmarkState(EhDB.getDatabase(), id);
+    /** Called in the insertion transaction. SQLite can otherwise reuse the last deleted rowid. */
+    public static long nextBookmarkId(Database db) {
+        try (Cursor c = db.rawQuery("SELECT MAX(COALESCE((SELECT MAX(_id) FROM QUICK_SEARCH),0)," +
+                "COALESCE((SELECT CAST(META_VALUE AS INTEGER) FROM LOCAL_REFRESH_META " +
+                "WHERE META_KEY='bookmark_deleted_id'),0))", null)) {
+            c.moveToFirst();
+            long last = c.getLong(0);
+            if (last == Long.MAX_VALUE) throw new IllegalStateException("Bookmark ID exhausted");
+            return last + 1;
+        }
     }
 
-    void deleteBookmarkState(Database db, long id) {
+    /** Read inside the write transaction, without taking the EhDB monitor or using cached entities. */
+    private static boolean currentBookmark(Database db, String key, String signature) {
+        try (Cursor c = db.rawQuery("SELECT _id,MODE,CATEGORY,KEYWORD,ADVANCE_SEARCH,MIN_RATING,PAGE_FROM,PAGE_TO " +
+                "FROM QUICK_SEARCH WHERE _id=?", new String[]{key})) {
+            if (!c.moveToFirst()) return false;
+            QuickSearch saved = new QuickSearch(c.getLong(0), null, c.getInt(1), c.getInt(2),
+                    c.getString(3), c.getInt(4), c.getInt(5), c.getInt(6), c.getInt(7), 0);
+            return BookmarkUpdatePolicy.querySignature(saved).equals(signature);
+        }
+    }
+
+    public void deleteBookmarkState(Database db, long id) {
         String key = Long.toString(id);
         db.beginTransaction();
         try {
+            db.execSQL("INSERT OR REPLACE INTO LOCAL_REFRESH_META(META_KEY,META_VALUE) " +
+                    "SELECT 'bookmark_deleted_id', MAX(?,COALESCE((SELECT CAST(META_VALUE AS INTEGER) " +
+                    "FROM LOCAL_REFRESH_META WHERE META_KEY='bookmark_deleted_id'),0))", new Object[]{id});
+            db.execSQL("DELETE FROM LOCAL_BOOKMARK_READ WHERE SOURCE_KEY=?", new Object[]{key});
             db.execSQL("DELETE FROM LOCAL_UPDATE_STATE WHERE SOURCE_TYPE=? AND SOURCE_KEY=?",
                     new Object[]{SOURCE_BOOKMARK, key});
             db.execSQL("DELETE FROM LOCAL_UNREAD_GALLERY WHERE SOURCE_TYPE=? AND SOURCE_KEY=?",
@@ -663,7 +706,14 @@ public final class LocalFollowRepository {
      */
     public void prepareBookmarkSignature(String sourceKey, String signature) {
         if (sourceKey == null || signature == null || signature.isEmpty()) return;
-        prepareBookmarkSignature(EhDB.getDatabase(), sourceKey, signature);
+        Database db = EhDB.getDatabase();
+        db.beginTransaction();
+        try {
+            if (currentBookmark(db, sourceKey, signature)) prepareBookmarkSignature(db, sourceKey, signature);
+            db.setTransactionSuccessful();
+        } finally {
+            db.endTransaction();
+        }
     }
 
     void prepareBookmarkSignature(Database db, String sourceKey, String signature) {
@@ -685,6 +735,9 @@ public final class LocalFollowRepository {
         if (!changed) return;
         db.beginTransaction();
         try {
+            db.execSQL("DELETE FROM LOCAL_BOOKMARK_READ WHERE SOURCE_KEY=?", new Object[]{sourceKey});
+            db.execSQL("DELETE FROM LOCAL_BASELINE_QUEUE WHERE SOURCE_TYPE=? AND SOURCE_KEY=? AND QUERY_SIGNATURE<>?",
+                    new Object[]{SOURCE_BOOKMARK, sourceKey, signature});
             db.execSQL("DELETE FROM LOCAL_UPDATE_STATE WHERE SOURCE_TYPE=? AND SOURCE_KEY=?",
                     new Object[]{SOURCE_BOOKMARK, sourceKey});
             db.execSQL("DELETE FROM LOCAL_UNREAD_GALLERY WHERE SOURCE_TYPE=? AND SOURCE_KEY=?",
@@ -725,25 +778,16 @@ public final class LocalFollowRepository {
                 boundaryOf(galleries), galleries, forceCapped, boundaryProven);
     }
 
-    /**
-     * Commits an exact per-item fallback page while keeping its checkpoint aligned with the
-     * shared global scan. A non-empty first page still has to prove the old item boundary; if it
-     * cannot, the scan records incomplete coverage. An empty successful response proves
-     * that the query currently has no matching galleries.
-     */
-    public TagUpdateState commitSynchronizedPage(
-            String sourceType, String sourceKey, String signature,
-            CheckpointKey checkpointKey, FeedBoundary sharedTop,
-            List<GalleryInfo> galleries) {
-        if (sharedTop == null || sharedTop.isEmpty()) {
-            throw new IllegalArgumentException("empty shared scan boundary");
+    void commitFollowScan(CheckpointKey key, FollowTagScan scan, FeedBoundary sharedTop) {
+        if (scan.covered && sharedTop != null && !sharedTop.isEmpty()) {
+            // A quiet tag has now been checked through this shared top, even with zero matches.
+            FeedBoundary top = GlobalScanPolicy.fallbackCommitBoundary(boundaryOf(scan.galleries), sharedTop);
+            commitGlobalScan(SOURCE_FOLLOW, key.sourceKey, key.querySignature, key, top, scan.galleries);
+        } else if (scan.galleries.isEmpty()) {
+            finishEmptyFollow(key);
+        } else {
+            commitPage(SOURCE_FOLLOW, key.sourceKey, key.querySignature, key, scan.galleries, false, scan.covered);
         }
-        List<GalleryInfo> safe =
-                galleries == null ? Collections.emptyList() : galleries;
-        FeedBoundary commitTop = GlobalScanPolicy.fallbackCommitBoundary(
-                boundaryOf(safe), sharedTop);
-        return commitPrepared(sourceType, sourceKey, signature, checkpointKey, commitTop,
-                safe, false, safe.isEmpty());
     }
 
     /**
@@ -816,7 +860,8 @@ public final class LocalFollowRepository {
         db.beginTransaction();
         try {
             boolean follow = SOURCE_FOLLOW.equals(sourceType);
-            if (follow && !currentEnrollment(db, sourceKey, checkpointKey.followGeneration)) {
+            if (follow ? !currentEnrollment(db, sourceKey, checkpointKey.followGeneration)
+                    : !currentBookmark(db, sourceKey, signature)) {
                 return readState(db, sourceType, sourceKey, signature);
             }
             if (follow) setFollowGap(db, checkpointKey, capped);
@@ -902,6 +947,7 @@ public final class LocalFollowRepository {
         db.beginTransaction();
         try {
             if (SOURCE_FOLLOW.equals(sourceType) && !currentEnrollment(db, sourceKey, checkpointKey.followGeneration)) return;
+            if (SOURCE_BOOKMARK.equals(sourceType) && !currentBookmark(db, sourceKey, signature)) return;
             SubscriptionRepository.getInstance().establishCheckpoint(db, checkpointKey, boundary);
             TagUpdateState current = readState(db, sourceType, sourceKey, signature);
             if (current.checkedAt == 0 && !boundary.gids.isEmpty()) {
@@ -925,26 +971,33 @@ public final class LocalFollowRepository {
         }
     }
 
-    void ensureScanStart(String sourceType, String sourceKey, String signature, CheckpointKey key) {
-        if (!SubscriptionRepository.getInstance().readCheckpoint(key).current.isEmpty()) return;
+    FeedCheckpoint ensureScanStart(String sourceType, String sourceKey, String signature, CheckpointKey key) {
+        SubscriptionRepository repository = SubscriptionRepository.getInstance();
+        FeedCheckpoint saved = repository.readCheckpoint(key);
+        if (!saved.current.isEmpty()) return saved;
         Database db = EhDB.getDatabase();
         long start;
         if (SOURCE_FOLLOW.equals(sourceType)) {
             // The new site can contain galleries that earlier checks on the other site never saw.
             try (Cursor c = db.rawQuery("SELECT ADDED_AT FROM LOCAL_FOLLOW_TAG WHERE TAG_NAME=?", new String[]{sourceKey})) {
-                if (!c.moveToFirst()) return;
+                if (!c.moveToFirst()) return saved;
                 start = c.getLong(0);
             }
         } else {
-            try (Cursor c = db.rawQuery("SELECT COALESCE((SELECT MAX(UPDATED_AT) FROM FEED_CHECKPOINT WHERE " +
-                            "SOURCE_TYPE='BOOKMARK_SYNC' AND SOURCE_KEY=? AND QUERY_SIGNATURE=?)," +
-                            "(SELECT ADDED_AT FROM LOCAL_BASELINE_QUEUE WHERE SOURCE_TYPE=? AND SOURCE_KEY=? AND QUERY_SIGNATURE=?),0)",
-                    new String[]{sourceKey, signature, sourceType, sourceKey, signature})) {
+            // Wall-clock check time on another host says nothing about this site's coverage.
+            // Without an enrollment record, include the oldest known content second in full.
+            try (Cursor c = db.rawQuery("SELECT COALESCE(" +
+                            "(SELECT ADDED_AT FROM LOCAL_BASELINE_QUEUE WHERE SOURCE_TYPE=? AND SOURCE_KEY=? AND QUERY_SIGNATURE=?)," +
+                            "(SELECT MIN(\"CURRENT_TIME\")*1000-1 FROM FEED_CHECKPOINT WHERE SOURCE_TYPE='BOOKMARK_SYNC' " +
+                            "AND SOURCE_KEY=? AND QUERY_SIGNATURE=? AND \"CURRENT_TIME\">0),0)",
+                    new String[]{sourceType, sourceKey, signature, sourceKey, signature})) {
                 c.moveToFirst();
                 start = c.getLong(0);
             }
         }
-        if (start > 0) ensureProvisionalCheckpoint(sourceType, sourceKey, signature, key, start);
+        if (start <= 0) return saved;
+        establishBaseline(sourceType, sourceKey, signature, key, BaselineBoundaryPolicy.provisional(start));
+        return repository.readCheckpoint(key);
     }
 
     void finishEmptyFollow(CheckpointKey key) {
@@ -970,6 +1023,7 @@ public final class LocalFollowRepository {
         try {
             if (SOURCE_FOLLOW.equals(sourceType) && !currentEnrollment(db, sourceKey,
                     key == null ? null : key.followGeneration)) return;
+            if (SOURCE_BOOKMARK.equals(sourceType) && !currentBookmark(db, sourceKey, signature)) return;
             db.execSQL("INSERT OR IGNORE INTO LOCAL_UPDATE_STATE(SOURCE_TYPE,SOURCE_KEY,QUERY_SIGNATURE) " +
                     "VALUES(?,?,?)", new Object[]{sourceType, sourceKey, signature});
             if (success && SOURCE_FOLLOW.equals(sourceType)) {

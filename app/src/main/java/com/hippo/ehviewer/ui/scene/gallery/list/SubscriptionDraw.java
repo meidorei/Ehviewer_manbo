@@ -49,9 +49,8 @@ import com.hippo.lib.yorozuya.AssertUtils;
 import com.hippo.lib.yorozuya.ViewUtils;
 
 import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
-import java.util.HashMap;
-import java.util.Comparator;
 
 import static com.hippo.ehviewer.Settings.*;
 
@@ -195,10 +194,12 @@ public class SubscriptionDraw implements LocalUpdateService.Listener {
         bindViewSecond(true);
     }
 
-    private void bindViewSecond(boolean sort) {
+    private void bindViewSecond(boolean loadCounts) {
         progressView.setVisibility(View.GONE);
         frameLayout.setVisibility(View.VISIBLE);
         if (userTagList.userTags.isEmpty()) {
+            adapter = null;
+            listView.setAdapter(null);
             textView.setText(R.string.local_follow_empty);
             textView.setVisibility(View.VISIBLE);
             return;
@@ -224,36 +225,42 @@ public class SubscriptionDraw implements LocalUpdateService.Listener {
         if (userTagList.size()>0){
             resume();
         }
-        loadFollowCounts(sort);
+        if (loadCounts) loadFollowCounts(true);
+    }
+
+    private static void sortTags(List<UserTag> tags, Map<String, TagUpdateState> states) {
+        tags.sort((left, right) -> {
+            TagUpdateState a = states.get(left.tagName);
+            TagUpdateState b = states.get(right.tagName);
+            if (a == null || b == null) return a == b ? 0 : a == null ? 1 : -1;
+            int aRank = a.state == TagUpdateState.State.LOWER_BOUND ? TagUpdateState.DISPLAY_CAP + 1 : a.count;
+            int bRank = b.state == TagUpdateState.State.LOWER_BOUND ? TagUpdateState.DISPLAY_CAP + 1 : b.count;
+            int count = Integer.compare(bRank, aRank);
+            if (count != 0) return count;
+            int checked = Long.compare(b.checkedAt, a.checkedAt);
+            return checked != 0 ? checked : left.tagName.compareTo(right.tagName);
+        });
+    }
+
+    private static String followBadge(TagUpdateState state) {
+        return state == null || (state.checkedAt == 0 && state.count == 0) ? null : state.displayCount();
     }
 
     private void loadFollowCounts(boolean sort) {
         UserTagList snapshot = userTagList;
         if (snapshot == null) return;
-        SubscriptionRepository repository = SubscriptionRepository.getInstance();
-        repository.execute(() -> {
-            LocalFollowRepository local = LocalFollowRepository.getInstance();
-            Map<String, TagUpdateState> states = new HashMap<>();
-            for (UserTag tag : snapshot.userTags) {
-                TagUpdateState state = local.readState(LocalFollowRepository.SOURCE_FOLLOW,
-                        tag.tagName, LocalFollowRepository.FIXED_CHINESE_SIGNATURE);
-                states.put(tag.tagName, state);
-                tag.followCount = state.checkedAt == 0 && state.count == 0 ? null : state.displayCount();
-            }
-            if (sort) snapshot.userTags.sort((left, right) -> {
-                TagUpdateState a = states.get(left.tagName);
-                TagUpdateState b = states.get(right.tagName);
-                int aRank = a.state == TagUpdateState.State.LOWER_BOUND
-                        ? TagUpdateState.DISPLAY_CAP + 1 : a.count;
-                int bRank = b.state == TagUpdateState.State.LOWER_BOUND
-                        ? TagUpdateState.DISPLAY_CAP + 1 : b.count;
-                int count = Integer.compare(bRank, aRank);
-                if (count != 0) return count;
-                int checked = Long.compare(b.checkedAt, a.checkedAt);
-                return checked != 0 ? checked : left.tagName.compareTo(right.tagName);
-            });
+        ArrayList<UserTag> tags = new ArrayList<>(snapshot.userTags);
+        SubscriptionRepository.getInstance().execute(() -> {
+            Map<String, TagUpdateState> states = LocalFollowRepository.getInstance().readFollowStates();
+            if (sort) sortTags(tags, states);
             if (activity != null) activity.runOnUiThread(() -> {
-                if (adapter != null) adapter.notifyDataSetChanged();
+                if (snapshot != userTagList || adapter == null) return;
+                for (UserTag tag : tags) tag.followCount = followBadge(states.get(tag.tagName));
+                if (sort) {
+                    snapshot.userTags.clear();
+                    snapshot.userTags.addAll(tags);
+                }
+                adapter.notifyDataSetChanged();
             });
         });
     }
@@ -266,17 +273,22 @@ public class SubscriptionDraw implements LocalUpdateService.Listener {
         SubscriptionRepository.getInstance().execute(() -> {
             UserTagList localList = new UserTagList();
             int index = 1;
-            for (String name : LocalFollowRepository.getInstance().getAll()) {
+            Map<String, TagUpdateState> states = LocalFollowRepository.getInstance().readFollowStates();
+            for (String name : states.keySet()) {
                 UserTag tag = new UserTag();
                 tag.userTagId = "usertag_" + index++;
                 tag.tagName = name;
                 tag.watched = true;
                 tag.hidden = false;
+                tag.followCount = followBadge(states.get(name));
                 localList.userTags.add(tag);
             }
-            userTagList = localList;
-            SubscriptionSnapshot.refreshFromDatabase();
-            if (activity != null) activity.runOnUiThread(() -> bindViewSecond(sort));
+            if (sort) sortTags(localList.userTags, states);
+            SubscriptionSnapshot.replace(states.keySet());
+            if (activity != null) activity.runOnUiThread(() -> {
+                userTagList = localList;
+                bindViewSecond(false);
+            });
         });
     }
 

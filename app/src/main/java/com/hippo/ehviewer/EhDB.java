@@ -201,6 +201,8 @@ public class EhDB {
                 SubscriptionSchema.upgradeToV16(db);
             case 16: // 16 to 17, per-site coverage and device-wide follow read receipts
                 SubscriptionSchema.upgradeToV17(db);
+            case 17: // 17 to 18, device-wide bookmark read receipts
+                SubscriptionSchema.upgradeToV18(db);
         }
     }
 
@@ -786,7 +788,7 @@ public class EhDB {
         org.greenrobot.greendao.database.Database db = sDaoSession.getDatabase();
         db.beginTransaction();
         try {
-            quickSearch.id = null;
+            quickSearch.id = LocalFollowRepository.nextBookmarkId(db);
             if (quickSearch.time==0L){
                 quickSearch.time = System.currentTimeMillis();
             }
@@ -806,7 +808,7 @@ public class EhDB {
         try {
             for (int i = 0; i < quickSearchList.size(); i++) {
                 QuickSearch search = quickSearchList.get(i);
-                search.id = null;
+                search.id = LocalFollowRepository.nextBookmarkId(db);
                 search.time = System.currentTimeMillis();
                 search.id = dao.insert(search);
                 LocalFollowRepository.getInstance().initializeBookmark(
@@ -838,7 +840,7 @@ public class EhDB {
                     }
                 }
                 if (insert) {
-                    newSearch.id = null;
+                    newSearch.id = LocalFollowRepository.nextBookmarkId(db);
                     newSearch.time = System.currentTimeMillis();
                     newSearch.id = dao.insert(newSearch);
                     LocalFollowRepository.getInstance().initializeBookmark(
@@ -859,7 +861,16 @@ public class EhDB {
 
     public static synchronized void deleteQuickSearch(QuickSearch quickSearch) {
         QuickSearchDao dao = sDaoSession.getQuickSearchDao();
-        dao.delete(quickSearch);
+        if (quickSearch.id == null) return;
+        org.greenrobot.greendao.database.Database db = sDaoSession.getDatabase();
+        db.beginTransaction();
+        try {
+            dao.delete(quickSearch);
+            LocalFollowRepository.getInstance().deleteBookmarkState(db, quickSearch.id);
+            db.setTransactionSuccessful();
+        } finally {
+            db.endTransaction();
+        }
     }
 
     /**

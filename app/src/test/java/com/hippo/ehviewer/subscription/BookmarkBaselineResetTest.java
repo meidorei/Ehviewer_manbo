@@ -371,6 +371,8 @@ public class BookmarkBaselineResetTest {
                                 || sql.equals("DELETE FROM LOCAL_FOLLOW_SCAN_GAP")
                                 || sql.startsWith("DELETE FROM LOCAL_UPDATE_STATE WHERE SOURCE_TYPE=?")
                                 || sql.startsWith("DELETE FROM LOCAL_UNREAD_GALLERY WHERE SOURCE_TYPE=?")
+                                || sql.equals("DELETE FROM LOCAL_BOOKMARK_READ WHERE SOURCE_KEY=?")
+                                || sql.startsWith("INSERT OR REPLACE INTO LOCAL_REFRESH_META(META_KEY,META_VALUE) SELECT 'bookmark_deleted_id',")
                                 || sql.startsWith("INSERT OR IGNORE INTO LOCAL_UPDATE_STATE ")
                                 || sql.startsWith("UPDATE LOCAL_UPDATE_STATE SET COUNT="));
                     }

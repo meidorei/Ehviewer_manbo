@@ -91,7 +91,8 @@ class GalleryTagsMigrationTest(unittest.TestCase):
         source = (JAVA / 'EhDB.java').read_text(encoding='utf-8')
         self.assertRegex(source, r'case 13:[^\n]*\n\s*GalleryTagsSchema.upgradeToV14\(db\)')
         self.assertGreaterEqual(source.count('upgradeDB(db, oldVersion)'), 2)
-        self.assertIn('SCHEMA_VERSION = 17', (JAVA / 'dao/DaoMaster.java').read_text(encoding='utf-8'))
+        self.assertRegex(source, r'case 17:[^\n]*\n\s*SubscriptionSchema.upgradeToV18\(db\)')
+        self.assertIn('SCHEMA_VERSION = 18', (JAVA / 'dao/DaoMaster.java').read_text(encoding='utf-8'))
 
 
 if __name__ == '__main__':

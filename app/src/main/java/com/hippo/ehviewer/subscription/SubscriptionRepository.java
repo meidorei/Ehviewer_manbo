@@ -21,6 +21,7 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.regex.Pattern;
 
 /** Single serialized access point for all subscription persistence. */
 public final class SubscriptionRepository {
@@ -42,8 +43,10 @@ public final class SubscriptionRepository {
         return TextUtils.isEmpty(displayName) ? "user:" + Settings.getUserID() : "user:" + displayName;
     }
 
+    private static final Pattern WHITESPACE = Pattern.compile("\\s+");
+
     public static String normalizeTagName(String raw) {
-        return raw == null ? "" : raw.trim().replaceAll("\\s+", " ").toLowerCase(Locale.ROOT);
+        return raw == null ? "" : WHITESPACE.matcher(raw.trim()).replaceAll(" ").toLowerCase(Locale.ROOT);
     }
 
     public void replaceTagSnapshot(String accountKey, List<UserTag> tags) {

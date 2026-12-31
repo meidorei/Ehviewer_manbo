@@ -40,6 +40,14 @@ public final class SubscriptionSchema {
                     "WHERE u.SOURCE_TYPE='LOCAL_FOLLOW' AND u.SOURCE_KEY=LOCAL_UPDATE_STATE.SOURCE_KEY),COUNT_STATE='EXACT' " +
                     "WHERE SOURCE_TYPE='LOCAL_FOLLOW'";
 
+    private static final String CREATE_BOOKMARK_READ =
+            "CREATE TABLE IF NOT EXISTS LOCAL_BOOKMARK_READ (SOURCE_KEY TEXT NOT NULL,GID INTEGER NOT NULL," +
+                    "PRIMARY KEY(SOURCE_KEY,GID)) WITHOUT ROWID";
+    private static final String SKIP_READ_BOOKMARK =
+            "CREATE TRIGGER IF NOT EXISTS LOCAL_BOOKMARK_SKIP_READ BEFORE INSERT ON LOCAL_UNREAD_GALLERY " +
+                    "WHEN NEW.SOURCE_TYPE='QUICK_SEARCH' AND EXISTS " +
+                    "(SELECT 1 FROM LOCAL_BOOKMARK_READ WHERE SOURCE_KEY=NEW.SOURCE_KEY AND GID=NEW.GID) " +
+                    "BEGIN SELECT RAISE(IGNORE); END";
     private static final String CREATE_FOLLOW_READ =
             "CREATE TABLE IF NOT EXISTS LOCAL_FOLLOW_READ (TAG_NAME TEXT NOT NULL,GID INTEGER NOT NULL," +
                     "PRIMARY KEY(TAG_NAME,GID)) WITHOUT ROWID";
@@ -159,10 +167,13 @@ public final class SubscriptionSchema {
             "CREATE INDEX IF NOT EXISTS \"IDX_LOCAL_BASELINE_PENDING\" ON " +
                     "\"LOCAL_BASELINE_QUEUE\" (\"STATUS\",\"_id\")",
             FOLLOW_GID_INDEX, FOLLOW_INSERT_TRIGGER, FOLLOW_DELETE_TRIGGER,
+            CREATE_BOOKMARK_READ, SKIP_READ_BOOKMARK,
             CREATE_FOLLOW_READ, CREATE_FOLLOW_GAP, REMEMBER_FOLLOW_READ, SKIP_READ_FOLLOW, REMOVE_FOLLOW_TRACKING
     };
 
     private static final String[] DROP_SQL = {
+            "DROP TRIGGER IF EXISTS LOCAL_BOOKMARK_SKIP_READ",
+            "DROP TABLE IF EXISTS LOCAL_BOOKMARK_READ",
             "DROP TRIGGER IF EXISTS LOCAL_FOLLOW_FORGET",
             "DROP TRIGGER IF EXISTS LOCAL_FOLLOW_REMEMBER_READ",
             "DROP TRIGGER IF EXISTS LOCAL_FOLLOW_SKIP_READ",
@@ -274,6 +285,21 @@ public final class SubscriptionSchema {
                     "WHERE u.SOURCE_TYPE=LOCAL_UPDATE_STATE.SOURCE_TYPE AND u.SOURCE_KEY=LOCAL_UPDATE_STATE.SOURCE_KEY) " +
                     "AND EXISTS (SELECT 1 FROM FEED_CHECKPOINT f WHERE f.SOURCE_TYPE='BOOKMARK_SYNC' " +
                     "AND f.SOURCE_KEY=LOCAL_UPDATE_STATE.SOURCE_KEY AND f.QUERY_SIGNATURE=LOCAL_UPDATE_STATE.QUERY_SIGNATURE)");
+            db.setTransactionSuccessful();
+        } finally {
+            db.endTransaction();
+        }
+    }
+
+    public static void upgradeToV18(SQLiteDatabase db) {
+        upgradeToV18(new org.greenrobot.greendao.database.StandardDatabase(db));
+    }
+
+    static void upgradeToV18(Database db) {
+        db.beginTransaction();
+        try {
+            db.execSQL(CREATE_BOOKMARK_READ);
+            db.execSQL(SKIP_READ_BOOKMARK);
             db.setTransactionSuccessful();
         } finally {
             db.endTransaction();
